@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 646359993d5d95e0dad948e1ae0b7d1c, type: 3}
+  m_Name: TableConfig
+  m_EditorClassIdentifier: 
+  playfieldLength: 12
+  playfieldWidth: 7
+  wallHeight: 0.55
+  wallThickness: 0.3
+  cabinetHeight: 0.9
+  goalWidth: 2.1
+  goalHeight: 0.8
+  goalDepth: 0.7
+  rodSpacing: 1.5
+  rodAxisHeight: 0.62
+  rodRadius: 0.08
+  figureSpacing: 1.2
+  figureWidth: 0.22
+  figureDepth: 0.28
+  figureHeight: 0.62
+  ballRadius: 0.175
+  serveSettleSeconds: 1
+  deadBallSeconds: 3.5
+  goalCelebrationSeconds: 1.5
+  shotClockFiveRod: 10
+  shotClockOtherRod: 15
+  defaultTargetScore: 5
+  countdownSeconds: 3
+  cameraPosition: {x: 0, y: 9.8, z: 6.8}
+  cameraLookTarget: {x: 0, y: 0, z: -0.3}
+  cameraFieldOfView: 50

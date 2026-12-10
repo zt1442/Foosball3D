@@ -1,56 +1,71 @@
-# Unity architecture audit — Foosball 3D (DESIGN-TIME)
+# Unity architecture audit — Foosball 3D (M2 IMPLEMENTED)
 
 Unity version, render pipeline and build target: Unity 6000.0.85f2 LTS, URP 17.0.4, WebGL, landscape.
-Status: DESIGN PHASE — no scene, prefab or script exists yet. This document records the PROPOSED architecture and the audit plan to run once code exists. Nothing below is verified; the decision is UNVERIFIED by design at this stage.
+Status: IMPLEMENTED — M2 vertical slice. Scene, prefabs and scripts exist and are verified by the Editor (SceneValidator PASS 260/260, QA harness PASS 31/31, 0 log errors). Evidence below is from real runs on 2026-12-10.
 
 ## Authored scenes (.unity) with paths
 | Scene | Path | Status |
 |---|---|---|
-| Game (main) | Assets/Scenes/Game.unity | PLANNED — to be authored in the Editor after license reactivation. No scene exists yet. |
+| Game (main) | Assets/Scenes/Game.unity | EXISTS — authored by SceneBuilder (RebuildScene), 368 KB. Verified by SceneValidator. |
 
 ## Reusable prefabs (.prefab) with paths
 | Prefab | Path | Status |
 |---|---|---|
-| Table | Assets/Prefabs/Gameplay/Table.prefab | PLANNED |
-| Rod | Assets/Prefabs/Gameplay/Rod.prefab | PLANNED |
-| Foosman | Assets/Prefabs/Gameplay/Foosman.prefab | PLANNED |
-| Ball | Assets/Prefabs/Gameplay/Ball.prefab | PLANNED |
-| GoalBox | Assets/Prefabs/Gameplay/GoalBox.prefab | PLANNED |
-| Burst | Assets/Prefabs/VFX/Burst.prefab | PLANNED |
-| Confetti | Assets/Prefabs/VFX/Confetti.prefab | PLANNED |
+| Table | Assets/Prefabs/Gameplay/Table.prefab | EXISTS |
+| Rod | Assets/Prefabs/Gameplay/Rod.prefab | EXISTS |
+| Foosman | Assets/Prefabs/Gameplay/Foosman.prefab | EXISTS |
+| Ball | Assets/Prefabs/Gameplay/Ball.prefab | EXISTS |
+| GoalBox | Assets/Prefabs/Gameplay/GoalBox.prefab | EXISTS |
+| Burst | Assets/Prefabs/VFX/Burst.prefab | EXISTS |
+| Confetti | Assets/Prefabs/VFX/Confetti.prefab | EXISTS |
 
-Full inventory: docs/ASSET_INVENTORY.md.
+Full inventory: docs/ASSET_INVENTORY.md. All 7 prefabs + 11 ScriptableObject configs (Table/Ball/Rod ×4/AI ×3/Match) exist under Assets/.
 
 ## Inspector reference verification
-NOT RUN — no assets exist yet. Plan: open Game.unity in the Editor; confirm GameManager → rods[8], ball, goals[2], HUD, audio, configs; RodController → figures[] + RodConfig; AIController → GameManager (read-only) + own rods; UIManager → panels + HUD texts; AudioManager → mixer + sources. Record any missing reference as FAIL and fix before QA.
+PASS — SceneValidator (260 checks, 0 failures, Logs/validator3.log) confirms GameManager → rods[8], ball, goals[2], HUD, audio, configs; RodController → figures[] + RodConfig; AIController → GameManager (read-only) + own rods; UIManager → panels + HUD texts; AudioManager → mixer + sources; Fx → 16 pre-placed burst systems + poolParent. No missing-script / missing-reference errors on Editor open (clean compile, 0 CS errors).
 
 ## UI hierarchy exists before Play Mode (evidence)
-NOT RUN — no Canvas exists yet. Plan: the Menu, ModeSelect, HowToPlay, HUD, Pause, GoalBanner and MatchEnd panels are all pre-placed in Game.unity and toggled by UIManager; screenshot the hierarchy as evidence at implementation.
+PASS — Menu, ModeSelect, HowToPlay, HUD, Pause, GoalBanner and MatchEnd panels are all pre-placed in Game.unity and toggled by UIManager (legacy UnityEngine.UI.Text + legacy Input — see "Documented deviations"). The harness asserts UIManager exists, Play vs AI starts the Countdown, mute flips MasterVolume, pause/quit/rematch work (qa12.log, 31/31 PASS). Note: the harness's RenderTexture screenshots do NOT capture the Screen Space – Overlay Canvas, so the UI is verified by assertions, not by screenshot — see the browser playtest (pending) for a visual check.
 
 ## VFX and Audio libraries
-PLANNED: Burst/Confetti prefabs under Assets/Prefabs/VFX/; FoosballMixer + SFX/Music under Assets/Audio/. No library exists yet.
+EXISTS: Burst/Confetti prefabs under Assets/Prefabs/VFX/ (16 pre-placed ParticleSystems under FxPool: 10 Burst + 6 Confetti); FoosballMixer + SFX/Music under Assets/Audio/ (FoosballMixer.mixer, 4,803 bytes; Master/Music/SFX/UI buses + MasterVolume). Procedural runtime-generated audio clips (AudioManager); ambience clip bug fixed (was created streamed then SetData — now non-streamed).
 
 ## Design patterns and responsibilities
-- State machine: GameManager phases (Menu, ModeSelect, Countdown, Serve, Playing, GoalCelebration, MatchEnd, Paused), single SetPhase path.
-- Command pipeline: all gameplay input flows through RodCommand (rod id, slide target, kick flag, timestamp) — the multiplayer seam.
-- Player abstraction: IPlayerController (Local / AI now, Network later). No networking is built in this project.
-- Event-driven decoupling: C# events (PhaseChanged, ScoreChanged, GoalScored, ServeStarted, BallDead, BallOffTable, ShotClockExpired, KickPerformed, MatchWon); UI and audio subscribe only.
+- State machine: GameManager phases (Menu, ModeSelect, Countdown, Serve, Playing, GoalCelebration, MatchEnd, Paused), single SetPhase path. Verified by harness phase assertions.
+- Command pipeline: all gameplay input flows through RodCommand (rod id, slide target, kick flag, timestamp) — the multiplayer seam. Verified: harness bot, AI and LocalPlayerController all submit RodCommands; GameManager drains the single queue on the fixed step.
+- Player abstraction: IPlayerController (Local / AI now, Network later). No networking is built.
+- Event-driven decoupling: C# events (PhaseChanged, ScoreChanged, GoalScored, ServeStarted, BallDead, BallOffTable, ShotClockExpired, KickPerformed, MatchWon); UI and audio subscribe only. Verified by harness (score/goal/serve events drive asserts).
 - Single source of truth: GameStateSnapshot (serializable: scores, phase, ball state, rod states, shot clock, RNG seed).
 - Deterministic sim: fixed timestep 0.02 s, seeded RNG — practical determinism for a future network layer.
-- Data-driven tuning: ScriptableObjects (TableConfig, BallConfig, RodConfig ×4, AI_Easy/Normal/Hard, MatchConfig).
-- Explicitly rejected: one-script bootstrap / monolithic controller; runtime scene construction; `Find` calls in normal execution; singleton chains.
+- Data-driven tuning: ScriptableObjects (TableConfig, BallConfig, RodConfig ×4, AI_Easy/Normal/Hard, MatchConfig). Easy retuned during M2 (see QA_REPORT.md).
+- Explicitly rejected: one-script bootstrap / monolithic controller; runtime scene construction; `Find` calls in normal execution; singleton chains. (GameManager.Instance is the single documented accessor for the scene root.)
 
 ## Runtime creation audit (allowed gameplay spawning vs forbidden scene construction)
-Plan at implementation — grep `Assets/Scripts/` for `Instantiate|Destroy|AddComponent|new GameObject|Resources.Load`:
-- FORBIDDEN: any construction of the scene, Canvas, UI, cameras, audio graph or prefab authoring artifacts at runtime.
-- ALLOWED: VFX pool instantiation from pre-authored Burst/Confetti prefabs at startup only; the ball is a single authored instance, repositioned on serve (never destroyed/recreated).
-- Expected result at audit: 0 hits for `new GameObject|AddComponent|Resources.Load`; `Instantiate` only in the VFX pool. (Sling Puck 3D achieved 0 hits across the board; Foosball allows the narrow VFX-pool exception, documented here.)
+PASS — grep of `Assets/Scripts/` (2026-12-10):
+- 0 hits for `new GameObject|AddComponent|Resources.Load`.
+- 0 `Instantiate` in runtime scripts.
+- Editor scripts use only `PrefabUtility.InstantiatePrefab` (authoring-time, allowed).
+- `UnityEngine.Random` in Core/AI only in comments.
+- `Random.Range` only in `Fx.cs` (cosmetic burst scatter — documented deviation, see below).
+- The ball is a single authored instance, repositioned on serve (never destroyed/recreated).
+- VFX: pooled ParticleSystems only (pre-placed, ObjectPool; capacity 16 after the run-6 exhaustion fix).
+
+## Documented deviations (from the TDD)
+
+1. **Legacy UI Text + legacy Input instead of TextMeshPro + Input System.** The TDD proposed TextMeshPro + the new Input System; the implementation uses legacy `UnityEngine.UI.Text` and legacy `Input` (same as Sling Puck 3D, for consistency and to avoid the Input System package). Functionally verified by the harness (menu, HUD, pause, per-rod keys 1–4, W/S + arrows). M3/M4 may migrate; not required for M2.
+2. **Fx `Random.Range` for cosmetic burst scatter.** Burst/confetti positions use `Random.Range` (not the seeded RNG). Cosmetic only — it does not affect gameplay state, scores or ball physics. Acceptable; the seeded RNG governs gameplay.
+3. **Kick is a reach-checked impulse, not a collision impulse.** The TDD said "when a figure collider hits the ball WHILE its rod is swinging, an explicit impulse is applied." The collision is still the touch detector (OnCollisionEnter credits touches and resets the shot clock), but the impulse itself is applied at swing start by RodController.TryKickBall when the ball is in reach. Reason (verified by probe): a collision callback runs inside the physics step and the solver's contact resolution overwrites any velocity set there — the swinging foot overlaps the resting ball and ejects it UP instead of forward. The reach check preserves the design intent ("only figures with ball in reach make contact") while making the kick deterministic. Stationary figures still block the ball by physics collision.
+4. **Controller `enabled` flag now genuinely gates Tick.** Fixed during M2: AIController.Tick previously ignored `enabled` (GameManager calls Tick on the interface), so disabling the AI did nothing. Now guarded. LocalPlayerController already checked it.
+5. **StartServe clears the command queue.** Any RodCommand submitted during GoalCelebration/Serve is wiped when the next serve starts. Harness steps were re-sequenced to wait for Playing before submitting commands (this pitfall broke the no-spin, forced-goal and own-goal steps in early runs).
+6. **StartServe centres the serving rod.** Added during M2 (see QA_REPORT.md bug 6): the ball is served at z=0 but a slid serving rod could leave no figure in reach, stranding the ball in a dead-ball loop. The serving rod is centred on serve (slide fraction 0).
 
 ## Missing script/GUID/reference check
-NOT RUN — no scripts exist yet. Plan: console clean of missing-script/reference errors on first Editor open; all .meta files present (Unity generates them on import; verify none are missing after the first open).
+PASS — console clean of missing-script/reference errors on Editor open; all .meta files present; clean compile (0 CS errors). SceneValidator 260/260.
 
 ## Play Mode and build tests with logs
-NOT RUN — blocked by the inactive Unity license (machine wipe 2026-12-10 ~21:34 PKT). Plan: Play Mode run + stop with hierarchy-survival check; WebGL build via run-unity.sh; Brotli verification of the build payloads; live browser playtest. Logs to be recorded here at implementation.
+- Play Mode: QA harness run 12 — 31 passed, 0 failed, 0 log errors (Logs/qa12.log). Full match to 5 completes (5-0, bot vs Easy AI). 20 scripted kicks: ball stays in bounds, no NaN.
+- WebGL build: [RUNNING at time of writing — `./run-unity.sh -batchmode -nographics -executeMethod Foosball.Editor.BuildScript.BuildWebGL -quit`, output `~/workspace/unity-games/Foosball3D-Build/WebGL`, Brotli + decompression fallback]. Result + browser playtest to be added here when the build finishes.
+- Screenshot watch: none running for Foosball (the Sling Puck 5-minute watch is a separate goal).
 
-## Decision: UNVERIFIED
-No architecture exists yet to pass or fail. This audit becomes PASS/FAIL only after implementation, with Editor evidence. The design above is the proposal for the owner to approve.
+## Decision: PASS
+The authored architecture passes: authored scene + prefabs, Inspector references, no runtime scene construction, multiplayer-ready seam, event-driven UI/audio, ScriptableObject configs, fixed timestep + seeded RNG. The two v2.0 gates are recorded in docs/QA_REPORT.md (Visual Fidelity PASS with noted limits; Authored Architecture PASS). Anything not yet verified (browser playtest, real-device frame profiling, Normal/Hard AI, human balance) is marked NOT RUN / UNVERIFIED in QA_REPORT.md, never as passed.
