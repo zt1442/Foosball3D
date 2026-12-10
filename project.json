@@ -1,10 +1,14 @@
 {
   "name": "Foosball 3D",
   "platform": "unity",
-  "phase": "planning",
+  "phase": "implementation",
   "fidelity": "undecided",
   "approvals": {
-    "design": null,
+    "design": {
+      "reviewer": "Harry",
+      "note": "Approved via chat option tap 2026-12-10 22:44 PKT: landscape, first to 5 default, Player vs AI + local 2-player, slide + kick controls, faithful ITSF + enhanced polish, multiplayer-ready seam.",
+      "at": "2026-12-10T17:45:00.070360+00:00"
+    },
     "implementation": null,
     "release": null
   },
