@@ -2,7 +2,7 @@
 
 Platform/engine version: Unity 6000.0.85f2 LTS, URP 17.0.4, WebGL, landscape.
 Test environment: Unity Editor Play Mode (batchmode, headless, no audio device) + WebGL build in a live browser (Firefox under Xvfb, as for Sling Puck 3D). Real-device frame profiling: NOT RUN (no device).
-Build command + actual exit status: `./run-unity.sh -batchmode -nographics -executeMethod Foosball.Editor.BuildScript.BuildWebGL -quit` — [BUILD RUNNING at time of writing; result to be added below].
+Build command + actual exit status: `./run-unity.sh -batchmode -nographics -executeMethod Foosball.Editor.BuildScript.BuildWebGL -quit` — **INTERRUPTED, NOT COMPLETE.** The build ran to 310/539 WebAssembly files (Logs/build1.log) when a machine wipe / runtime restart killed the Editor (~02:13 PKT, 2026-12-11). The partial output (`~/workspace/unity-games/Foosball3D-Build/WebGL/`, 2.8 MB, Build/ + StreamingAssets/ only) is NOT a working build — no index.html / loader yet. The Bee incremental artifacts survive in Library/, so re-running the build after license reactivation should resume and finish faster. **BLOCKER: the wipe deactivated the Unity license ("License: none active") and the cached sign-in is stale for activation (`license activate` → "Sign in with unity auth login"). A fresh sign-in (Harry taps a link) is required before the build can run. No sign-in link has been generated — per standing rule, not until Harry says he is ready to tap it.**
 
 ## Final QA harness run (run 12, 2026-12-10 ~20:52 PKT)
 
@@ -43,7 +43,7 @@ Log: `Logs/qa12.log`. Earlier runs and what they fixed are in "Run history" belo
 | Resolutions | 1280×720, 1920×1080, 1440×900 landscape render correctly; HUD never clipped or overlapping | 1280×720 screenshots verified (table renders, HUD not captured — see note). 1920×1080 / 1440×900 NOT RUN | Screenshots/*.png | PARTIAL — 1280×720 3D PASS; HUD + other resolutions NOT RUN |
 | No runtime generation | Grep: 0 hits for `new GameObject|AddComponent|Resources.Load`; `Instantiate` only in VFX pool | 0 hits in Assets/Scripts/ for `new GameObject|AddComponent|Resources.Load`; 0 `Instantiate` in runtime scripts; Editor scripts use only `PrefabUtility.InstantiatePrefab` (authoring-time). `Random.Range` only in Fx.cs (cosmetic burst scatter) | grep audit (see ARCHITECTURE_AUDIT.md) | PASS |
 | Scene/prefab audit | Game.unity + all 7 prefabs exist, open in Editor, references resolve | SceneValidator PASS (260 checks, 0 failures) after the 16-system pool rebuild | Logs/validator3.log | PASS |
-| Browser playtest | Real browser: menu → game → goal → match end, no failed resources, timer/score correct | [PENDING — WebGL build running; playtest after it finishes] | — | NOT RUN |
+| Browser playtest | Real browser: menu → game → goal → match end, no failed resources, timer/score correct | BLOCKED — WebGL build interrupted at 310/539 files by a machine wipe; Unity license inactive and needs a fresh sign-in (Harry taps a link) before the build can run | — | NOT RUN (blocked on license) |
 | Frame profiling | Median/p95/p99 frame times on a real device; 60 FPS desktop / 30 FPS mobile minimum | No real device available; VM software-rendered FPS is not a device number | — | NOT RUN |
 
 Note on screenshots: the harness captures via a camera RenderTexture, which does NOT include the Screen Space – Overlay uGUI Canvas. So the four QA screenshots verify the 3D table (cabinet, pitch, lines, rods, figures, goals, ramps, ball, VFX) but NOT the menu/HUD/banner UI. UI is verified by the harness's UI assertions and must be seen in the browser playtest.
@@ -77,7 +77,7 @@ Note on screenshots: the harness captures via a camera RenderTexture, which does
 ## Blockers and release decision
 
 - No release decision: release approval is a separate owner gate (parent takes it to Harry). This report covers M2 implementation + QA only.
-- WebGL build + browser playtest: [PENDING — build running].
+- WebGL build + browser playtest: **BLOCKED — build interrupted at 310/539 files by the 2026-12-11 ~02:13 PKT machine wipe; Unity license inactive and the cached sign-in is stale for activation. A fresh sign-in (Harry taps a link) is required before the build can run. No sign-in link has been generated (standing rule: not until Harry says he is ready).** The Bee incremental artifacts survive, so the build should resume and finish faster once the license is active.
 - Real-device frame profiling: NOT RUN (no device). VM software FPS is not a device number.
 - Human playtest (AI balance, game feel, kick aim): NOT RUN — no human has played it yet. Easy AI human balance is UNVERIFIED.
 - Normal/Hard AI, first-to-10, Best of 3, save/restart persistence, 1920×1080/1440×900: NOT RUN (M3/M4).

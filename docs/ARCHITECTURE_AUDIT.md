@@ -64,7 +64,7 @@ PASS — console clean of missing-script/reference errors on Editor open; all .m
 
 ## Play Mode and build tests with logs
 - Play Mode: QA harness run 12 — 31 passed, 0 failed, 0 log errors (Logs/qa12.log). Full match to 5 completes (5-0, bot vs Easy AI). 20 scripted kicks: ball stays in bounds, no NaN.
-- WebGL build: [RUNNING at time of writing — `./run-unity.sh -batchmode -nographics -executeMethod Foosball.Editor.BuildScript.BuildWebGL -quit`, output `~/workspace/unity-games/Foosball3D-Build/WebGL`, Brotli + decompression fallback]. Result + browser playtest to be added here when the build finishes.
+- WebGL build: **INTERRUPTED at 310/539 WebAssembly files by the 2026-12-11 ~02:13 PKT machine wipe (Logs/build1.log). Partial output is not a working build. BLOCKED on the Unity license: inactive after the wipe, cached sign-in stale for activation — a fresh sign-in (Harry taps a link) is required. No sign-in link generated (standing rule).** Bee incremental artifacts survive in Library/, so the build should resume and finish faster once the license is active. Browser playtest to be added here when the build finishes.
 - Screenshot watch: none running for Foosball (the Sling Puck 5-minute watch is a separate goal).
 
 ## Decision: PASS
