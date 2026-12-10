@@ -1,0 +1,22 @@
+{
+  "name": "Foosball 3D",
+  "platform": "unity",
+  "phase": "planning",
+  "fidelity": "undecided",
+  "approvals": {
+    "design": null,
+    "implementation": null,
+    "release": null
+  },
+  "artifacts": {
+    "gdd": "docs/GDD.md",
+    "tdd": "docs/TDD.md",
+    "reference": "docs/REFERENCE_ANALYSIS.md",
+    "assets": "docs/ASSET_INVENTORY.md",
+    "qa": "docs/QA_REPORT.md",
+    "research": "docs/RESEARCH_REPORT.md",
+    "motion": "docs/MOTION_VFX_SPEC.md",
+    "fidelity_comparison": "docs/FIDELITY_COMPARISON.md",
+    "architecture_audit": "docs/ARCHITECTURE_AUDIT.md"
+  }
+}
