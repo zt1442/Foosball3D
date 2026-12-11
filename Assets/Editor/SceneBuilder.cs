@@ -1,5 +1,6 @@
 using System.IO;
 using UnityEditor;
+using UnityEditor.Events;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Audio;
@@ -858,19 +859,19 @@ public static class SceneBuilder
         MakeText(menu, "Title", "FOOSBALL 3D", 72, new Vector2(0f, 210f), new Vector2(900f, 100f), Gold, true, TextAnchor.MiddleCenter);
         MakeText(menu, "Subtitle", "Table football — first to 5 wins", 26, new Vector2(0f, 140f), new Vector2(900f, 40f), Color.white, false, TextAnchor.MiddleCenter);
         MakeButton(menu, "PlayVsAIButton", "PLAY VS AI", 30, new Vector2(0f, 40f), new Vector2(340f, 70f), Gold,
-            () => { gm.audioManager.PlayClick(); _ui.OnPlayVsAIButton(); });
+            _ui.OnPlayVsAIButton);
         MakeButton(menu, "TwoPlayersButton", "2 PLAYERS", 30, new Vector2(0f, -50f), new Vector2(340f, 70f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnPlay2PButton(); });
+            _ui.OnPlay2PButton);
         MakeButton(menu, "ModeSelectButton", "MATCH SETUP", 24, new Vector2(0f, -130f), new Vector2(340f, 56f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnModeSelectButton(); });
+            _ui.OnModeSelectButton);
         MakeButton(menu, "HowToButton", "HOW TO PLAY", 24, new Vector2(0f, -200f), new Vector2(340f, 56f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnHowToButton(); });
+            _ui.OnHowToButton);
         _ui.menuPanel = menu;
         _ui.winsText = MakeText(menu, "WinsText", "", 20, new Vector2(-560f, -330f), new Vector2(400f, 30f), new Color(0.8f, 0.8f, 0.8f), false, TextAnchor.MiddleLeft).GetComponent<Text>();
         _ui.versionText = MakeText(menu, "VersionText", "", 18, new Vector2(560f, -330f), new Vector2(400f, 30f), new Color(0.7f, 0.7f, 0.7f), false, TextAnchor.MiddleRight).GetComponent<Text>();
         _ui.muteButtonText = MakeText(menu, "MuteText", "SOUND: ON", 20, new Vector2(0f, -280f), new Vector2(300f, 30f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
         var muteBtn = MakeButton(menu, "MuteButton", "", 20, new Vector2(0f, -280f), new Vector2(300f, 40f), new Color(0f, 0f, 0f, 0f),
-            () => { _ui.OnMuteButton(); });
+            _ui.OnMuteButton);
         // The mute button is transparent — its label is the MuteText above it.
         _ui.UpdateMuteText(gm.audioManager.IsMuted);
 
@@ -879,14 +880,14 @@ public static class SceneBuilder
         MakeText(mode, "Title", "MATCH SETUP", 48, new Vector2(0f, 200f), new Vector2(700f, 70f), Gold, true, TextAnchor.MiddleCenter);
         _ui.difficultyText = MakeText(mode, "DifficultyText", "Difficulty: Normal", 28, new Vector2(0f, 90f), new Vector2(600f, 40f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
         MakeButton(mode, "DifficultyButton", "CHANGE DIFFICULTY", 22, new Vector2(0f, 30f), new Vector2(340f, 56f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnDifficultyButton(); });
+            _ui.OnDifficultyButton);
         _ui.matchLengthText = MakeText(mode, "MatchLengthText", "First to 5", 28, new Vector2(0f, -50f), new Vector2(600f, 40f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
         MakeButton(mode, "MatchLengthButton", "CHANGE LENGTH", 22, new Vector2(0f, -110f), new Vector2(340f, 56f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnMatchLengthButton(); });
+            _ui.OnMatchLengthButton);
         MakeButton(mode, "StartButton", "START MATCH", 28, new Vector2(0f, -200f), new Vector2(340f, 64f), Gold,
-            () => { gm.audioManager.PlayClick(); _ui.OnPlayVsAIButton(); });
+            _ui.OnPlayVsAIButton);
         MakeButton(mode, "BackButton", "BACK", 22, new Vector2(0f, -280f), new Vector2(200f, 50f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnModeSelectBackButton(); });
+            _ui.OnModeSelectBackButton);
         _ui.modeSelectPanel = mode;
 
         // ---- How to play ----
@@ -903,7 +904,7 @@ public static class SceneBuilder
             "the ball to the opponent. Dead ball? Re-served automatically.",
             22, new Vector2(0f, -20f), new Vector2(1000f, 380f), Color.white, false, TextAnchor.MiddleCenter);
         MakeButton(howTo, "CloseButton", "GOT IT", 26, new Vector2(0f, -270f), new Vector2(240f, 60f), Gold,
-            () => { gm.audioManager.PlayClick(); _ui.OnHowToCloseButton(); });
+            _ui.OnHowToCloseButton);
         _ui.howToPanel = howTo;
         howTo.SetActive(false);
 
@@ -933,9 +934,9 @@ public static class SceneBuilder
         _ui.shotClockBar = barImg;
         _ui.shotClockText = MakeText(hud, "ShotClockText", "", 18, new Vector2(140f, 270f), new Vector2(80f, 30f), Color.white, false, TextAnchor.MiddleLeft).GetComponent<Text>();
         MakeButton(hud, "PauseButton", "II", 28, new Vector2(590f, 300f), new Vector2(64f, 64f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnPauseButton(); });
+            _ui.OnPauseButton);
         MakeButton(hud, "KickButton", "KICK", 28, new Vector2(520f, -260f), new Vector2(150f, 150f), Gold,
-            () => { _ui.OnKickButton(); });
+            _ui.OnKickButton);
         _ui.countdownText = MakeText(hud, "Countdown", "", 96, new Vector2(0f, 40f), new Vector2(400f, 140f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
         _ui.countdownText.gameObject.SetActive(false);
 
@@ -952,20 +953,20 @@ public static class SceneBuilder
         var pause = MakePanel(canvasGo, "PausePanel", new Color(0.05f, 0.06f, 0.09f, 0.9f));
         MakeText(pause, "Title", "PAUSED", 48, new Vector2(0f, 180f), new Vector2(600f, 70f), Gold, true, TextAnchor.MiddleCenter);
         MakeButton(pause, "ResumeButton", "RESUME", 28, new Vector2(0f, 60f), new Vector2(300f, 64f), Gold,
-            () => { gm.audioManager.PlayClick(); _ui.OnResumeButton(); });
+            _ui.OnResumeButton);
         MakeButton(pause, "RestartButton", "RESTART", 26, new Vector2(0f, -30f), new Vector2(300f, 64f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnRestartButton(); });
+            _ui.OnRestartButton);
         MakeButton(pause, "QuitButton", "QUIT TO MENU", 26, new Vector2(0f, -120f), new Vector2(300f, 64f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnQuitToMenuButton(); });
+            _ui.OnQuitToMenuButton);
         _ui.pausePanel = pause;
 
         // ---- Match end ----
         var end = MakePanel(canvasGo, "MatchEndPanel", new Color(0.05f, 0.06f, 0.09f, 0.92f));
         _ui.matchEndText = MakeText(end, "MatchEndText", "", 52, new Vector2(0f, 120f), new Vector2(900f, 130f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
         MakeButton(end, "RematchButton", "REMATCH", 28, new Vector2(0f, -40f), new Vector2(300f, 64f), Gold,
-            () => { gm.audioManager.PlayClick(); _ui.OnRematchButton(); });
+            _ui.OnRematchButton);
         MakeButton(end, "MainMenuButton", "MAIN MENU", 26, new Vector2(0f, -130f), new Vector2(300f, 64f), ButtonDark,
-            () => { gm.audioManager.PlayClick(); _ui.OnMainMenuButton(); });
+            _ui.OnMainMenuButton);
         _ui.matchEndPanel = end;
 
         // Initial state: menu visible, everything else hidden (UIManager.Start
@@ -1035,7 +1036,11 @@ public static class SceneBuilder
         img.sprite = WhiteSprite();
         img.color = bg;
         var btn = go.AddComponent<Button>();
-        btn.onClick.AddListener(onClick);
+        // Persistent listener: AddListener is runtime-only and is NOT serialized,
+        // so buttons wired that way were dead after a scene reload / in builds.
+        // The onClick action must be a method on a UnityEngine.Object (here:
+        // a UIManager method group) so it can be saved into the scene file.
+        UnityEventTools.AddPersistentListener(btn.onClick, onClick);
         // Hover/press feedback: slightly lighter/darker.
         var colors = btn.colors;
         colors.highlightedColor = new Color(Mathf.Min(bg.r + 0.12f, 1f), Mathf.Min(bg.g + 0.12f, 1f), Mathf.Min(bg.b + 0.12f, 1f), bg.a);

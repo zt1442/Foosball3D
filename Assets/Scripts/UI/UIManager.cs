@@ -8,7 +8,10 @@ namespace Foosball
     /// All UI: subscribes to GameEvents only — it never drives the game.
     /// Panels are pre-placed in the scene Canvas and toggled here. All
     /// dynamic text uses legacy UnityEngine.UI.Text (editable, never baked
-    /// into images). Buttons are wired by SceneBuilder via onClick.
+    /// into images). Buttons are wired by SceneBuilder via PERSISTENT onClick
+    /// listeners (UnityEventTools.AddPersistentListener), so they survive scene
+    /// reloads and builds. Runtime-only AddListener wiring does NOT serialize
+    /// and left every button dead in the WebGL build (fixed 2026-12-11).
     /// </summary>
     public class UIManager : MonoBehaviour
     {
@@ -191,8 +194,15 @@ namespace Foosball
         // Buttons (wired by SceneBuilder)
         // ------------------------------------------------------------------
 
+        void PlayClick()
+        {
+            var gm = GameManager.Instance;
+            if (gm != null && gm.audioManager != null) gm.audioManager.PlayClick();
+        }
+
         public void OnPlayVsAIButton()
         {
+            PlayClick();
             var gm = GameManager.Instance;
             if (gm == null) return;
             SaveModeSelectPrefs();
@@ -201,6 +211,7 @@ namespace Foosball
 
         public void OnPlay2PButton()
         {
+            PlayClick();
             var gm = GameManager.Instance;
             if (gm == null) return;
             SaveModeSelectPrefs();
@@ -209,6 +220,7 @@ namespace Foosball
 
         public void OnModeSelectButton()
         {
+            PlayClick();
             var gm = GameManager.Instance;
             if (gm == null) return;
             // Phase is set directly: ModeSelect is a menu-only phase.
@@ -217,16 +229,19 @@ namespace Foosball
 
         public void OnHowToButton()
         {
+            PlayClick();
             if (howToPanel != null) howToPanel.SetActive(true);
         }
 
         public void OnHowToCloseButton()
         {
+            PlayClick();
             if (howToPanel != null) howToPanel.SetActive(false);
         }
 
         public void OnModeSelectBackButton()
         {
+            PlayClick();
             var gm = GameManager.Instance;
             if (gm == null) return;
             gm.SetMenuPhase(GamePhase.Menu);
@@ -234,43 +249,51 @@ namespace Foosball
 
         public void OnDifficultyButton()
         {
+            PlayClick();
             SelectedDifficulty = (SelectedDifficulty + 1) % 3;
             UpdateModeSelectTexts();
         }
 
         public void OnMatchLengthButton()
         {
+            PlayClick();
             SelectedTargetScore = SelectedTargetScore == 5 ? 10 : 5;
             UpdateModeSelectTexts();
         }
 
         public void OnPauseButton()
         {
+            PlayClick();
             GameManager.Instance?.TogglePause();
         }
 
         public void OnResumeButton()
         {
+            PlayClick();
             GameManager.Instance?.TogglePause();
         }
 
         public void OnRestartButton()
         {
+            PlayClick();
             GameManager.Instance?.Rematch();
         }
 
         public void OnQuitToMenuButton()
         {
+            PlayClick();
             GameManager.Instance?.QuitToMenu();
         }
 
         public void OnRematchButton()
         {
+            PlayClick();
             GameManager.Instance?.Rematch();
         }
 
         public void OnMainMenuButton()
         {
+            PlayClick();
             GameManager.Instance?.QuitToMenu();
         }
 
