@@ -34,14 +34,14 @@ namespace Foosball
         {
             Instance = this;
             _sfxSources = GetComponents<AudioSource>();
-            IsMuted = PlayerPrefs.GetInt("Foosball_Muted", 0) == 1;
+            IsMuted = GameSettings.Muted;
             BuildClips();
-            ApplyMute();
+            ApplyVolumes();
             if (musicSource != null && _ambienceClip != null)
             {
                 musicSource.clip = _ambienceClip;
                 musicSource.loop = true;
-                musicSource.volume = 0.25f;
+                musicSource.volume = 0.25f * GameSettings.MusicVolume;
                 musicSource.Play();
             }
         }
@@ -126,15 +126,58 @@ namespace Foosball
 
         public void ToggleMute()
         {
-            IsMuted = !IsMuted;
-            PlayerPrefs.SetInt("Foosball_Muted", IsMuted ? 1 : 0);
-            PlayerPrefs.Save();
-            ApplyMute();
+            SetMuted(!IsMuted);
         }
 
-        void ApplyMute()
+        public void SetMuted(bool muted)
         {
-            if (mixer != null) mixer.SetFloat("MasterVolume", IsMuted ? -80f : 0f);
+            IsMuted = muted;
+            GameSettings.Muted = muted;
+            ApplyVolumes();
+        }
+
+        /// <summary>
+        /// Apply master/music/SFX volumes + mute live. Master goes through
+        /// the mixer's exposed MasterVolume (dB); Music/SFX use their
+        /// exposed mixer params when present and always also scale the
+        /// source volumes, so the sliders work even on a mixer asset that
+        /// predates the extra exposed parameters.
+        /// </summary>
+        public void ApplyVolumes()
+        {
+            IsMuted = GameSettings.Muted;
+            if (mixer != null)
+            {
+                float masterDb = IsMuted || GameSettings.MasterVolume <= 0.001f
+                    ? -80f : Mathf.Log10(GameSettings.MasterVolume) * 20f;
+                mixer.SetFloat("MasterVolume", masterDb);
+            }
+            // Music/SFX: mixer param when exposed, else source-volume scale
+            // (never both — that would square the slider).
+            bool musicViaMixer = SetMixerDb("MusicVolume", GameSettings.MusicVolume);
+            bool sfxViaMixer = SetMixerDb("SfxVolume", GameSettings.SfxVolume);
+            SetMixerDb("UiVolume", GameSettings.SfxVolume);
+            if (musicSource != null)
+                musicSource.volume = 0.25f * (musicViaMixer ? 1f : GameSettings.MusicVolume);
+            if (_sfxSources != null)
+                foreach (var src in _sfxSources)
+                    if (src != null && src != musicSource)
+                        src.volume = sfxViaMixer ? 1f : GameSettings.SfxVolume;
+        }
+
+        bool SetMixerDb(string param, float linear)
+        {
+            float ignored;
+            if (mixer == null || !mixer.GetFloat(param, out ignored)) return false;
+            mixer.SetFloat(param, linear <= 0.001f ? -80f : Mathf.Log10(linear) * 20f);
+            return true;
+        }
+
+        /// <summary>Current mixer dB for a param (QA / diagnostics); false if not exposed.</summary>
+        public bool TryGetMixerDb(string param, out float db)
+        {
+            db = 0f;
+            return mixer != null && mixer.GetFloat(param, out db);
         }
 
         // ------------------------------------------------------------------

@@ -155,6 +155,58 @@ public static class SceneValidator
                 Check(f.GetValue(ui) != null, "UIManager." + f.Name + " wired");
         }
 
+        // Settings UI: segmented-choice image arrays wired.
+        Check(ui.difficultyButtonImages != null && ui.difficultyButtonImages.Length == 3, "UIManager.difficultyButtonImages has 3 entries");
+        Check(ui.matchLengthButtonImages != null && ui.matchLengthButtonImages.Length == 2, "UIManager.matchLengthButtonImages has 2 entries");
+        Check(ui.qualityButtonImages != null && ui.qualityButtonImages.Length == 3, "UIManager.qualityButtonImages has 3 entries");
+        foreach (var arr in new[] { ui.difficultyButtonImages, ui.matchLengthButtonImages, ui.qualityButtonImages })
+            if (arr != null)
+                foreach (var img in arr) Check(img != null, "settings segmented button image wired");
+
+        // EVERY button/slider/toggle in the scene must carry at least one
+        // PERSISTENT listener (serialized m_Calls) — runtime-only listeners
+        // do not survive a scene reload and left all buttons dead in the
+        // build (bug 9). This is the regression check for that bug class.
+        foreach (var btn in Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            Check(PersistentCallCount(btn, "m_OnClick") >= 1,
+                "Button '" + btn.gameObject.name + "' has a persistent onClick listener");
+        foreach (var slider in Object.FindObjectsByType<Slider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            Check(PersistentCallCount(slider, "m_OnValueChanged") >= 1,
+                "Slider '" + slider.gameObject.name + "' has a persistent onValueChanged listener");
+        foreach (var toggle in Object.FindObjectsByType<Toggle>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            // Toggle's serialized event field is "onValueChanged" (no m_ prefix,
+            // unlike Slider's m_OnValueChanged) — verified in Game.unity YAML.
+            Check(PersistentCallCount(toggle, "onValueChanged") >= 1,
+                "Toggle '" + toggle.gameObject.name + "' has a persistent onValueChanged listener");
+
+        // AI difficulty assets: Easy unchanged, Normal/Hard smarter.
+        if (gm.aiDifficulties != null && gm.aiDifficulties.Length == 3
+            && gm.aiDifficulties[0] != null && gm.aiDifficulties[1] != null && gm.aiDifficulties[2] != null)
+        {
+            var easy = gm.aiDifficulties[0];
+            var normal = gm.aiDifficulties[1];
+            var hard = gm.aiDifficulties[2];
+            Check(Mathf.Approximately(easy.reactionTime, 1.8f) && Mathf.Approximately(easy.kickMistiming, 0.45f),
+                "AI_Easy tuning unchanged (reaction 1.8, mistiming 0.45)");
+            Check(normal.reactionTime < easy.reactionTime && hard.reactionTime < normal.reactionTime,
+                "AI reaction time decreases Easy>Normal>Hard");
+            Check(normal.kickMistiming < easy.kickMistiming && hard.kickMistiming < normal.kickMistiming,
+                "AI mistiming decreases Easy>Normal>Hard");
+            Check(normal.perRodControl && hard.perRodControl && !easy.perRodControl,
+                "Normal/Hard use per-rod control, Easy unified");
+            Check(hard.anticipation > normal.anticipation && normal.anticipation > 0f,
+                "AI anticipation increases Normal<Hard");
+        }
+
+        // Shot-clock label must not overlap the bar (bar right edge x=110
+        // in reference units; label rect must start at/after x=115).
+        if (ui.shotClockText != null)
+        {
+            var rt = ui.shotClockText.GetComponent<RectTransform>();
+            float labelLeft = rt.anchoredPosition.x - rt.sizeDelta.x * 0.5f;
+            Check(labelLeft >= 115f, "Shot-clock label clear of bar end (label left=" + labelLeft + ")");
+        }
+
         // Landscape settings.
         var scaler = canvas.GetComponent<CanvasScaler>();
         Check(scaler != null, "CanvasScaler present");
@@ -182,6 +234,13 @@ public static class SceneValidator
         Check(orient != null && orient.intValue == 3, "ProjectSettings defaultScreenOrientation is LandscapeLeft (3)");
 
         Report();
+    }
+
+    static int PersistentCallCount(Object obj, string eventProperty)
+    {
+        var so = new SerializedObject(obj);
+        var calls = so.FindProperty(eventProperty + ".m_PersistentCalls.m_Calls");
+        return calls != null && calls.isArray ? calls.arraySize : 0;
     }
 
     static bool HasSerializedProperty(Object obj, string name)

@@ -18,3 +18,7 @@ MonoBehaviour:
   kickMistiming: 0.45
   firstShotDelay: 1.2
   maxSlideError: 0.5
+  anticipation: 0
+  perRodControl: 0
+  defensiveBias: 0
+  kickReachBonus: 0

@@ -23,6 +23,7 @@ namespace Foosball
         /// <summary>Trigger a shake. amplitude 0..1 scales the offset.</summary>
         public void Shake(float amplitude)
         {
+            if (!GameSettings.ScreenShake) return;
             _shakeAmplitude = Mathf.Clamp01(amplitude);
             _shakeTime = _shakeDuration;
         }

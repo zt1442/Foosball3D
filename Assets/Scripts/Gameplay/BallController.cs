@@ -51,7 +51,11 @@ namespace Foosball
             // Ball-pop cap: the solver can eject the ball upward in a
             // pile-up; real foosballs stay on the pitch. Cap the rise just
             // above rest so overlaps can still separate.
-            float maxY = GameManager.Instance.tableConfig.ballRadius + 0.30f;
+            // Cap upward velocity so a foot graze cannot lob the ball in a
+            // big arc — kicks stay low and on the pitch.
+            var vel = _rb.linearVelocity;
+            if (vel.y > 1.0f) { vel.y = 1.0f; _rb.linearVelocity = vel; }
+            float maxY = GameManager.Instance.tableConfig.ballRadius + 0.18f;
             if (transform.position.y > maxY)
             {
                 var p = transform.position;

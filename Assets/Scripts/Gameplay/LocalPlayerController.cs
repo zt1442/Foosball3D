@@ -93,7 +93,7 @@ namespace Foosball
             {
                 float dir = up ? 1f : -1f;
                 // Screen-up (+Z, away from the camera) is "up" for both sides.
-                SetFraction(SlideFraction + dir * deltaTime * 1.4f);
+                SetFraction(SlideFraction + dir * deltaTime * 1.4f * GameSettings.Sensitivity);
             }
 
             bool kickKey = playerIndex == 0
@@ -216,7 +216,7 @@ namespace Foosball
         {
             if (!ScreenToTable(screenPos, out Vector3 tablePos)) return;
             // Relative drag: rods follow the finger without jumping.
-            SetFraction(grabFraction + (tablePos.z - grabZ) / 2.5f);
+            SetFraction(grabFraction + (tablePos.z - grabZ) / 2.5f * GameSettings.Sensitivity);
         }
 
         void SetFraction(float fraction)

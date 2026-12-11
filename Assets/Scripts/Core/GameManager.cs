@@ -48,6 +48,11 @@ namespace Foosball
         public int[] Goals { get; private set; } = new int[2];
         public int[] GamesWon { get; private set; } = new int[2];
         public int TargetScore => matchConfig != null ? matchConfig.targetScore : 5;
+        /// <summary>Best-of-3 series (first to win 2 games), snapshotted from settings at match start.</summary>
+        public bool BestOfThree { get; private set; }
+        /// <summary>Shot clock on/off + preset, snapshotted from settings at match start.</summary>
+        public bool ShotClockEnabled { get; private set; } = true;
+        public int ShotClockPreset { get; private set; } = 1;
         public int ServingSide { get; private set; } = 0;
         public int ServingRod { get; private set; } = 3;
         public float ShotClockLeft { get; private set; }
@@ -70,6 +75,7 @@ namespace Foosball
         float _stillSeconds;
         float _lastShotClockSecond = -1;
         Coroutine _flowCoroutine;
+        int _nextGameServeSide = 0;
 
         // Rod X positions (table units): -5.25, -3.75, -2.25, -0.75, 0.75, 2.25, 3.75, 5.25
         public float RodX(int rodIndex) => -5.25f + rodIndex * 1.5f;
@@ -83,6 +89,7 @@ namespace Foosball
                 return;
             }
             Instance = this;
+            GameSettings.ApplyQuality();
             MatchRng = new SeededRandom(_matchSeed);
             ValidateRefs();
             EnsureRodList();
@@ -154,10 +161,10 @@ namespace Foosball
 
             // Shot clock: counts down from the limit for the rod that last
             // touched the ball; expiry hands the ball to the opponent.
-            if (_lastTouchedRod >= 0)
+            if (ShotClockEnabled && _lastTouchedRod >= 0)
             {
                 ShotClockLeft -= Time.fixedDeltaTime;
-                float limit = RulesEngine.ShotClockLimit(_lastTouchedRod, tableConfig);
+                float limit = ShotClockLimitFor(_lastTouchedRod);
                 ShotClockFraction = Mathf.Clamp01(ShotClockLeft / limit);
                 float whole = Mathf.Ceil(ShotClockLeft);
                 if (whole != _lastShotClockSecond)
@@ -181,11 +188,26 @@ namespace Foosball
 
         public void StartMatch(GameMode mode, int difficultyIndex, int targetScore)
         {
+            StartMatch(mode, difficultyIndex, targetScore, GameSettings.BestOfThree);
+        }
+
+        public void StartMatch(GameMode mode, int difficultyIndex, int targetScore, bool bestOfThree)
+        {
             Mode = mode;
             DifficultyIndex = Mathf.Clamp(difficultyIndex, 0, aiDifficulties.Length - 1);
-            if (matchConfig != null) matchConfig.targetScore = targetScore;
+            if (matchConfig != null)
+            {
+                matchConfig.targetScore = targetScore;
+                matchConfig.bestOfThree = bestOfThree;
+            }
+            BestOfThree = bestOfThree;
+            // Match options snapshot: settings changed mid-match (pause
+            // menu) apply to the next match, never retroactively.
+            ShotClockEnabled = GameSettings.ShotClockEnabled;
+            ShotClockPreset = GameSettings.ShotClockPreset;
             Goals[0] = Goals[1] = 0;
             GamesWon[0] = GamesWon[1] = 0;
+            _nextGameServeSide = 0;
             _lastTouchedBy = -1;
             _lastTouchedRod = -1;
             _stillSeconds = 0f;
@@ -194,6 +216,7 @@ namespace Foosball
             MatchRng = SeededRandom.FromWallClock();
             _matchSeed = MatchRng.Range(1000, 999999);
             BuildControllers();
+            ApplySensitivity();
             PublishScores();
             SetPhase(GamePhase.Countdown);
             if (_flowCoroutine != null) StopCoroutine(_flowCoroutine);
@@ -243,8 +266,10 @@ namespace Foosball
                 count--;
             }
             GameEvents.RaiseCountdownChanged(0); // GO
-            // First serve of the match: Player1's 5-rod (coin toss simplified — M3).
-            StartServe(0, 3);
+            // First serve: Player1's 5-rod in game 1; in later best-of-3
+            // games the side that lost the previous game serves first.
+            int side = _nextGameServeSide;
+            StartServe(side, side == 0 ? 3 : 4);
         }
 
         /// <summary>Begin a serve: place the ball at the serving rod's middle figure, hold 1 s, then play.</summary>
@@ -317,6 +342,18 @@ namespace Foosball
             if (cameraRig != null) cameraRig.Shake(0.5f);
             if (Goals[(int)scorer] >= TargetScore)
             {
+                GamesWon[(int)scorer]++;
+                if (BestOfThree && GamesWon[(int)scorer] < 2)
+                {
+                    // Game won, series continues: banner, reset goals,
+                    // countdown, loser of the game serves first next game.
+                    GameEvents.RaiseGameWon(scorer, GamesWon[0], GamesWon[1]);
+                    _nextGameServeSide = (int)scoredUpon;
+                    SetPhase(GamePhase.GoalCelebration);
+                    if (_flowCoroutine != null) StopCoroutine(_flowCoroutine);
+                    _flowCoroutine = StartCoroutine(NextGameRoutine());
+                    return;
+                }
                 EndMatch(scorer);
                 return;
             }
@@ -332,10 +369,23 @@ namespace Foosball
             StartServe(serve.side, serve.rod);
         }
 
+        IEnumerator NextGameRoutine()
+        {
+            yield return new WaitForSeconds(tableConfig.goalCelebrationSeconds + 0.6f);
+            Goals[0] = Goals[1] = 0;
+            _lastTouchedBy = -1;
+            _lastTouchedRod = -1;
+            PublishScores();
+            foreach (var r in _rods) r?.ComeToRest();
+            SetPhase(GamePhase.Countdown);
+            _flowCoroutine = StartCoroutine(CountdownRoutine());
+        }
+
         void EndMatch(PlayerSide winner)
         {
             SetPhase(GamePhase.MatchEnd);
-            GamesWon[(int)winner]++;
+            // GamesWon was already incremented by NotifyGoalEntered.
+            foreach (var r in _rods) r?.ComeToRest();
             foreach (var c in _controllers) c?.OnMatchEnded();
             GameEvents.RaiseMatchWon(winner);
             // Persist the win/loss record per difficulty (VsAI only).
@@ -353,7 +403,19 @@ namespace Foosball
 
         public void Rematch()
         {
-            StartMatch(Mode, DifficultyIndex, TargetScore);
+            StartMatch(Mode, DifficultyIndex, TargetScore, BestOfThree);
+        }
+
+        /// <summary>Apply control sensitivity live: human rods get the settings multiplier, AI rods stay at 1.</summary>
+        public void ApplySensitivity()
+        {
+            EnsureRodList();
+            foreach (var rod in _rods)
+            {
+                if (rod == null) continue;
+                bool human = rod.OwnerSide == 0 || Mode == GameMode.Local2P;
+                rod.slideSpeedMultiplier = human ? GameSettings.Sensitivity : 1f;
+            }
         }
 
         public void TogglePause()
@@ -379,7 +441,9 @@ namespace Foosball
             if (_flowCoroutine != null) StopCoroutine(_flowCoroutine);
             _commands.Clear();
             Goals[0] = Goals[1] = 0;
+            GamesWon[0] = GamesWon[1] = 0;
             PublishScores();
+            foreach (var r in _rods) r?.ComeToRest();
             if (ball != null) ball.ResetToCentre();
             SetPhase(GamePhase.Menu);
         }
@@ -434,16 +498,32 @@ namespace Foosball
             ResetShotClock();
         }
 
+        float ShotClockLimitFor(int rodIndex)
+        {
+            // Preset seconds (settings snapshot); TableConfig values are the
+            // Standard preset and remain the design reference.
+            bool fiveRod = rodIndex == 3 || rodIndex == 4;
+            switch (ShotClockPreset)
+            {
+                case 0: return fiveRod ? 5f : 8f;
+                case 2: return fiveRod ? 15f : 25f;
+                default: return RulesEngine.ShotClockLimit(rodIndex, tableConfig);
+            }
+        }
+
         void ResetShotClock()
         {
-            if (_lastTouchedRod < 0)
+            if (!ShotClockEnabled)
             {
-                ShotClockLeft = tableConfig.shotClockOtherRod;
+                ShotClockLeft = 0f;
+                ShotClockFraction = 0f;
+                _lastShotClockSecond = -1;
+                GameEvents.RaiseShotClockChanged(-1f, 0f); // -1 = clock off (UI hides it)
+                return;
             }
-            else
-            {
-                ShotClockLeft = RulesEngine.ShotClockLimit(_lastTouchedRod, tableConfig);
-            }
+            ShotClockLeft = _lastTouchedRod < 0
+                ? ShotClockLimitFor(-1)
+                : ShotClockLimitFor(_lastTouchedRod);
             ShotClockFraction = 1f;
             _lastShotClockSecond = -1;
             GameEvents.RaiseShotClockChanged(ShotClockLeft, 1f);

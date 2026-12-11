@@ -13,8 +13,12 @@ MonoBehaviour:
   m_Name: AI_Hard
   m_EditorClassIdentifier: 
   displayName: Hard
-  reactionTime: 0.8
-  aimError: 0.07
-  kickMistiming: 0.1
-  firstShotDelay: 1
-  maxSlideError: 0.15
+  reactionTime: 0.45
+  aimError: 0.04
+  kickMistiming: 0.05
+  firstShotDelay: 0.6
+  maxSlideError: 0.12
+  anticipation: 0.85
+  perRodControl: 1
+  defensiveBias: 0.9
+  kickReachBonus: 0.12

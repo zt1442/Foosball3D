@@ -21,5 +21,5 @@ MonoBehaviour:
   restVelocity: 0.15
   kickBaseSpeed: 6.5
   kickLateralFactor: 3.5
-  kickUpBias: 0.35
+  kickUpBias: 0.08
   impactSoundThreshold: 2.5

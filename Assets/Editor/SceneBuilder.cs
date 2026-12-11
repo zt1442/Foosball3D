@@ -61,6 +61,8 @@ public static class SceneBuilder
     public static void RebuildScene()
     {
         AssetDatabase.Refresh();
+        MixerBuilder.EnsureVolumeParams();
+        BuildConfigs();
         _tableCfg = AssetDatabase.LoadAssetAtPath<TableConfig>("Assets/ScriptableObjects/TableConfig.asset");
         _ballCfg = AssetDatabase.LoadAssetAtPath<BallConfig>("Assets/ScriptableObjects/BallConfig.asset");
         _matchCfg = AssetDatabase.LoadAssetAtPath<MatchConfig>("Assets/ScriptableObjects/MatchConfig.asset");
@@ -133,13 +135,23 @@ public static class SceneBuilder
             float v = 0.16f + n * 0.02f;
             return new Color(v * 0.55f, v + 0.06f, v * 0.6f);
         });
+        // Soft round sprite for particles (default particle quad is a hard
+        // square — the "large flat shapes" from the M2 playtest).
+        WritePng("Assets/Textures/circle.png", 64, 64, (x, y) =>
+        {
+            float dx = (x - 31.5f) / 31.5f;
+            float dy = (y - 31.5f) / 31.5f;
+            float d = Mathf.Sqrt(dx * dx + dy * dy);
+            float a = Mathf.Clamp01((1f - d) * 3f);
+            return new Color(1f, 1f, 1f, a);
+        });
         AssetDatabase.Refresh();
     }
 
     static void WritePng(string path, int w, int h, System.Func<int, int, Color> pixel)
     {
         if (AssetDatabase.LoadAssetAtPath<Texture2D>(path) != null) return; // already generated
-        var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 tex.SetPixel(x, y, pixel(x, y));
@@ -170,9 +182,14 @@ public static class SceneBuilder
         SetRodConfig(CreateOrLoad<RodConfig>("Assets/ScriptableObjects/RodConfig_Attack.asset"),
             "Attack", 3, 2.1f, 6f, 120f, 0.18f, 0.3f);
 
-        SetAI(CreateOrLoad<AIDifficulty>("Assets/ScriptableObjects/AI_Easy.asset"), "Easy", 3.0f, 0.35f, 0.45f, 2.5f, 0.5f);
-        SetAI(CreateOrLoad<AIDifficulty>("Assets/ScriptableObjects/AI_Normal.asset"), "Normal", 1.6f, 0.18f, 0.25f, 1.5f, 0.3f);
-        SetAI(CreateOrLoad<AIDifficulty>("Assets/ScriptableObjects/AI_Hard.asset"), "Hard", 0.8f, 0.07f, 0.10f, 1.0f, 0.15f);
+        // Easy unchanged from the M2 retune; Normal/Hard react faster,
+        // mistime less, aim tighter and play per-rod with anticipation.
+        SetAI(CreateOrLoad<AIDifficulty>("Assets/ScriptableObjects/AI_Easy.asset"),
+            "Easy", 1.8f, 0.35f, 0.45f, 1.2f, 0.5f, 0f, false, 0f, 0f);
+        SetAI(CreateOrLoad<AIDifficulty>("Assets/ScriptableObjects/AI_Normal.asset"),
+            "Normal", 0.9f, 0.12f, 0.18f, 0.9f, 0.25f, 0.55f, true, 0.6f, 0.05f);
+        SetAI(CreateOrLoad<AIDifficulty>("Assets/ScriptableObjects/AI_Hard.asset"),
+            "Hard", 0.45f, 0.04f, 0.05f, 0.6f, 0.12f, 0.85f, true, 0.9f, 0.12f);
     }
 
     static void SetRodConfig(RodConfig cfg, string name, int figures, float travel, float slideSpeed,
@@ -189,7 +206,8 @@ public static class SceneBuilder
         EditorUtility.SetDirty(cfg);
     }
 
-    static void SetAI(AIDifficulty diff, string name, float reaction, float aimErr, float mistiming, float firstDelay, float slideErr)
+    static void SetAI(AIDifficulty diff, string name, float reaction, float aimErr, float mistiming,
+        float firstDelay, float slideErr, float anticipation, bool perRod, float defensiveBias, float kickReachBonus)
     {
         if (diff == null) return;
         diff.displayName = name;
@@ -198,6 +216,10 @@ public static class SceneBuilder
         diff.kickMistiming = mistiming;
         diff.firstShotDelay = firstDelay;
         diff.maxSlideError = slideErr;
+        diff.anticipation = anticipation;
+        diff.perRodControl = perRod;
+        diff.defensiveBias = defensiveBias;
+        diff.kickReachBonus = kickReachBonus;
         EditorUtility.SetDirty(diff);
     }
 
@@ -295,7 +317,7 @@ public static class SceneBuilder
     {
         const string path = "Assets/Materials/Burst.mat";
         var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (mat != null && mat.shader != null) return mat;
+        if (mat != null && mat.shader != null && mat.GetTexture("_BaseMap") != null) return mat;
         var shader = AssetDatabase.LoadAssetAtPath<Shader>("Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit.shader")
             ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
         if (shader == null)
@@ -310,6 +332,12 @@ public static class SceneBuilder
         }
         else mat.shader = shader;
         mat.color = Color.white;
+        var circle = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/circle.png");
+        if (circle != null)
+        {
+            mat.SetTexture("_BaseMap", circle);
+            mat.SetFloat("_Surface", 1f); // transparent
+        }
         EditorUtility.SetDirty(mat);
         return mat;
     }
@@ -497,19 +525,19 @@ public static class SceneBuilder
         var go = new GameObject("Burst");
         var ps = go.AddComponent<ParticleSystem>();
         var main = ps.main;
-        main.duration = 0.6f;
+        main.duration = 0.5f;
         main.loop = false;
-        main.startLifetime = 0.55f;
-        main.startSpeed = 4f;
-        main.startSize = 0.16f;
-        main.gravityModifier = 1f;
+        main.startLifetime = 0.45f;
+        main.startSpeed = 2.6f;
+        main.startSize = 0.09f;
+        main.gravityModifier = 0.8f;
         main.playOnAwake = false;
         var em = ps.emission;
         em.enabled = true;
-        em.SetBursts(new[] { new ParticleSystem.Burst(0f, 26) });
+        em.SetBursts(new[] { new ParticleSystem.Burst(0f, 22) });
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.15f;
+        shape.radius = 0.08f;
         var rend = ps.GetComponent<ParticleSystemRenderer>();
         rend.material = BurstMaterial();
         go.AddComponent<Foosball.ParticleReturner>();
@@ -522,19 +550,19 @@ public static class SceneBuilder
         var go = new GameObject("Confetti");
         var ps = go.AddComponent<ParticleSystem>();
         var main = ps.main;
-        main.duration = 2f;
+        main.duration = 1.6f;
         main.loop = false;
-        main.startLifetime = 1.8f;
-        main.startSpeed = 1.5f;
-        main.startSize = 0.12f;
-        main.gravityModifier = 0.6f;
+        main.startLifetime = 1.3f;
+        main.startSpeed = 0.9f;
+        main.startSize = 0.07f;
+        main.gravityModifier = 0.7f;
         main.playOnAwake = false;
         var em = ps.emission;
         em.enabled = true;
-        em.SetBursts(new[] { new ParticleSystem.Burst(0f, 24) });
+        em.SetBursts(new[] { new ParticleSystem.Burst(0f, 20) });
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(2f, 0.2f, 2f);
+        shape.scale = new Vector3(1.2f, 0.1f, 1.2f);
         var rend = ps.GetComponent<ParticleSystemRenderer>();
         rend.material = BurstMaterial();
         go.AddComponent<Foosball.ParticleReturner>();
@@ -856,39 +884,47 @@ public static class SceneBuilder
 
         // ---- Menu ----
         var menu = MakePanel(canvasGo, "MenuPanel", new Color(0.05f, 0.06f, 0.09f, 0.88f));
-        MakeText(menu, "Title", "FOOSBALL 3D", 72, new Vector2(0f, 210f), new Vector2(900f, 100f), Gold, true, TextAnchor.MiddleCenter);
-        MakeText(menu, "Subtitle", "Table football — first to 5 wins", 26, new Vector2(0f, 140f), new Vector2(900f, 40f), Color.white, false, TextAnchor.MiddleCenter);
-        MakeButton(menu, "PlayVsAIButton", "PLAY VS AI", 30, new Vector2(0f, 40f), new Vector2(340f, 70f), Gold,
+        MakeText(menu, "Title", "FOOSBALL 3D", 72, new Vector2(0f, 238f), new Vector2(900f, 100f), Gold, true, TextAnchor.MiddleCenter);
+        MakeText(menu, "Subtitle", "Table football — slide, kick, first to 5 wins", 26, new Vector2(0f, 168f), new Vector2(900f, 40f), Color.white, false, TextAnchor.MiddleCenter);
+        MakeButton(menu, "PlayVsAIButton", "PLAY VS AI", 30, new Vector2(0f, 88f), new Vector2(340f, 66f), Gold,
             _ui.OnPlayVsAIButton);
-        MakeButton(menu, "TwoPlayersButton", "2 PLAYERS", 30, new Vector2(0f, -50f), new Vector2(340f, 70f), ButtonDark,
+        MakeButton(menu, "TwoPlayersButton", "2 PLAYERS", 30, new Vector2(0f, 8f), new Vector2(340f, 66f), ButtonDark,
             _ui.OnPlay2PButton);
-        MakeButton(menu, "ModeSelectButton", "MATCH SETUP", 24, new Vector2(0f, -130f), new Vector2(340f, 56f), ButtonDark,
+        MakeButton(menu, "ModeSelectButton", "MATCH SETUP", 24, new Vector2(0f, -64f), new Vector2(340f, 56f), ButtonDark,
             _ui.OnModeSelectButton);
+        MakeButton(menu, "SettingsButton", "SETTINGS", 24, new Vector2(0f, -132f), new Vector2(340f, 56f), ButtonDark,
+            _ui.OnSettingsButton);
         MakeButton(menu, "HowToButton", "HOW TO PLAY", 24, new Vector2(0f, -200f), new Vector2(340f, 56f), ButtonDark,
             _ui.OnHowToButton);
         _ui.menuPanel = menu;
-        _ui.winsText = MakeText(menu, "WinsText", "", 20, new Vector2(-560f, -330f), new Vector2(400f, 30f), new Color(0.8f, 0.8f, 0.8f), false, TextAnchor.MiddleLeft).GetComponent<Text>();
-        _ui.versionText = MakeText(menu, "VersionText", "", 18, new Vector2(560f, -330f), new Vector2(400f, 30f), new Color(0.7f, 0.7f, 0.7f), false, TextAnchor.MiddleRight).GetComponent<Text>();
-        _ui.muteButtonText = MakeText(menu, "MuteText", "SOUND: ON", 20, new Vector2(0f, -280f), new Vector2(300f, 30f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
-        var muteBtn = MakeButton(menu, "MuteButton", "", 20, new Vector2(0f, -280f), new Vector2(300f, 40f), new Color(0f, 0f, 0f, 0f),
+        _ui.winsText = MakeText(menu, "WinsText", "", 20, new Vector2(-430f, -330f), new Vector2(420f, 30f), new Color(0.8f, 0.8f, 0.8f), false, TextAnchor.MiddleLeft).GetComponent<Text>();
+        _ui.versionText = MakeText(menu, "VersionText", "", 18, new Vector2(430f, -330f), new Vector2(420f, 30f), new Color(0.7f, 0.7f, 0.7f), false, TextAnchor.MiddleRight).GetComponent<Text>();
+        _ui.muteButtonText = MakeText(menu, "MuteText", "SOUND: ON", 20, new Vector2(0f, -272f), new Vector2(300f, 30f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
+        MakeButton(menu, "MuteButton", "", 20, new Vector2(0f, -272f), new Vector2(300f, 40f), new Color(0f, 0f, 0f, 0f),
             _ui.OnMuteButton);
-        // The mute button is transparent — its label is the MuteText above it.
-        _ui.UpdateMuteText(gm.audioManager.IsMuted);
 
         // ---- Mode select ----
         var mode = MakePanel(canvasGo, "ModeSelectPanel", new Color(0.05f, 0.06f, 0.09f, 0.92f));
-        MakeText(mode, "Title", "MATCH SETUP", 48, new Vector2(0f, 200f), new Vector2(700f, 70f), Gold, true, TextAnchor.MiddleCenter);
-        _ui.difficultyText = MakeText(mode, "DifficultyText", "Difficulty: Normal", 28, new Vector2(0f, 90f), new Vector2(600f, 40f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
-        MakeButton(mode, "DifficultyButton", "CHANGE DIFFICULTY", 22, new Vector2(0f, 30f), new Vector2(340f, 56f), ButtonDark,
+        MakeText(mode, "Title", "MATCH SETUP", 48, new Vector2(0f, 252f), new Vector2(700f, 64f), Gold, true, TextAnchor.MiddleCenter);
+        _ui.difficultyText = MakeText(mode, "DifficultyText", "Difficulty: Normal", 28, new Vector2(0f, 178f), new Vector2(600f, 40f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
+        MakeButton(mode, "DifficultyButton", "CHANGE DIFFICULTY", 22, new Vector2(0f, 122f), new Vector2(340f, 52f), ButtonDark,
             _ui.OnDifficultyButton);
-        _ui.matchLengthText = MakeText(mode, "MatchLengthText", "First to 5", 28, new Vector2(0f, -50f), new Vector2(600f, 40f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
-        MakeButton(mode, "MatchLengthButton", "CHANGE LENGTH", 22, new Vector2(0f, -110f), new Vector2(340f, 56f), ButtonDark,
+        _ui.matchLengthText = MakeText(mode, "MatchLengthText", "First to 5", 28, new Vector2(0f, 58f), new Vector2(600f, 40f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
+        MakeButton(mode, "MatchLengthButton", "CHANGE LENGTH", 22, new Vector2(0f, 2f), new Vector2(340f, 52f), ButtonDark,
             _ui.OnMatchLengthButton);
-        MakeButton(mode, "StartButton", "START MATCH", 28, new Vector2(0f, -200f), new Vector2(340f, 64f), Gold,
+        _ui.bestOfThreeText = MakeText(mode, "BestOfThreeText", "Best of 3: OFF", 28, new Vector2(0f, -62f), new Vector2(600f, 40f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
+        MakeButton(mode, "BestOfThreeButton", "TOGGLE BEST OF 3", 22, new Vector2(0f, -118f), new Vector2(340f, 52f), ButtonDark,
+            _ui.OnBestOfThreeButton);
+        MakeButton(mode, "StartButton", "START MATCH", 28, new Vector2(-180f, -208f), new Vector2(320f, 62f), Gold,
             _ui.OnPlayVsAIButton);
-        MakeButton(mode, "BackButton", "BACK", 22, new Vector2(0f, -280f), new Vector2(200f, 50f), ButtonDark,
+        MakeButton(mode, "BackButton", "BACK", 22, new Vector2(180f, -208f), new Vector2(320f, 62f), ButtonDark,
             _ui.OnModeSelectBackButton);
+        MakeText(mode, "Hint", "More options (volumes, shot clock, quality…) in SETTINGS", 19,
+            new Vector2(0f, -282f), new Vector2(900f, 32f), new Color(0.75f, 0.75f, 0.75f), false, TextAnchor.MiddleCenter);
         _ui.modeSelectPanel = mode;
+
+        // ---- Settings (reachable from menu AND pause) ----
+        BuildSettingsPanel(canvasGo);
 
         // ---- How to play ----
         var howTo = MakePanel(canvasGo, "HowToPanel", new Color(0.05f, 0.06f, 0.09f, 0.95f));
@@ -898,10 +934,10 @@ public static class SceneBuilder
             "TAP, SPACE or F to kick — the figures swing a short arc (no spinning).\n" +
             "Keys 1-4 select a single rod (goalie / defence / midfield / attack).\n" +
             "W/S or Up/Down slides with the keyboard.\n\n" +
-            "First to 5 goals wins. Serve from the middle figure of your 5-rod.\n" +
-            "The ball must touch two figures before a goal counts.\n" +
-            "Shot clock: 10s on the 5-rod, 15s on other rods — expiry gives\n" +
-            "the ball to the opponent. Dead ball? Re-served automatically.",
+            "First to 5 goals wins (or 10 / best of 3 — see Settings).\n" +
+            "Serve from the middle figure of your 5-rod. The ball must touch\n" +
+            "two figures before a goal counts. Shot clock: 10s on the 5-rod,\n" +
+            "15s on other rods — expiry gives the ball to the opponent.",
             22, new Vector2(0f, -20f), new Vector2(1000f, 380f), Color.white, false, TextAnchor.MiddleCenter);
         MakeButton(howTo, "CloseButton", "GOT IT", 26, new Vector2(0f, -270f), new Vector2(240f, 60f), Gold,
             _ui.OnHowToCloseButton);
@@ -916,11 +952,17 @@ public static class SceneBuilder
         _ui.hudPanel = hud;
         _ui.scoreP1Text = MakeText(hud, "ScoreP1", "0", 48, new Vector2(-540f, 300f), new Vector2(120f, 70f), Red, true, TextAnchor.MiddleCenter).GetComponent<Text>();
         _ui.scoreP2Text = MakeText(hud, "ScoreP2", "0", 48, new Vector2(540f, 300f), new Vector2(120f, 70f), Blue, true, TextAnchor.MiddleCenter).GetComponent<Text>();
-        _ui.targetText = MakeText(hud, "Target", "First to 5", 22, new Vector2(0f, 310f), new Vector2(300f, 36f), Color.white, false, TextAnchor.MiddleCenter).GetComponent<Text>();
-        // Shot clock bar (filled white sprite, gold) + seconds text.
-        var barBg = MakeImage(hud, "ShotClockBg", new Vector2(0f, 270f), new Vector2(220f, 18f), new Color(0f, 0f, 0f, 0.6f));
+        _ui.targetText = MakeText(hud, "Target", "First to 5", 22, new Vector2(0f, 322f), new Vector2(420f, 34f), Color.white, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        // Shot clock: bar centred, seconds label clear of the bar's right
+        // end (bar spans x -110..110; label starts at x 120 — no overlap).
+        var clockGroup = new GameObject("ShotClockGroup");
+        clockGroup.transform.SetParent(hud.transform, false);
+        clockGroup.AddComponent<RectTransform>();
+        Stretch(clockGroup.GetComponent<RectTransform>());
+        _ui.shotClockGroup = clockGroup;
+        MakeImage(clockGroup, "ShotClockBg", new Vector2(0f, 282f), new Vector2(224f, 20f), new Color(0f, 0f, 0f, 0.6f));
         var barGo = new GameObject("ShotClockBar");
-        barGo.transform.SetParent(hud.transform, false);
+        barGo.transform.SetParent(clockGroup.transform, false);
         var barImg = barGo.AddComponent<Image>();
         barImg.sprite = WhiteSprite();
         barImg.type = Image.Type.Filled;
@@ -929,10 +971,12 @@ public static class SceneBuilder
         barImg.color = new Color(1f, 0.85f, 0.25f);
         var barRt = barGo.GetComponent<RectTransform>();
         barRt.anchorMin = barRt.anchorMax = new Vector2(0.5f, 0.5f);
-        barRt.anchoredPosition = new Vector2(0f, 270f);
+        barRt.anchoredPosition = new Vector2(0f, 282f);
         barRt.sizeDelta = new Vector2(216f, 14f);
         _ui.shotClockBar = barImg;
-        _ui.shotClockText = MakeText(hud, "ShotClockText", "", 18, new Vector2(140f, 270f), new Vector2(80f, 30f), Color.white, false, TextAnchor.MiddleLeft).GetComponent<Text>();
+        _ui.shotClockText = MakeText(clockGroup, "ShotClockText", "", 19, new Vector2(155f, 282f), new Vector2(70f, 30f), Color.white, true, TextAnchor.MiddleLeft).GetComponent<Text>();
+        _ui.seriesText = MakeText(hud, "Series", "", 21, new Vector2(0f, 248f), new Vector2(320f, 32f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        _ui.seriesText.gameObject.SetActive(false);
         MakeButton(hud, "PauseButton", "II", 28, new Vector2(590f, 300f), new Vector2(64f, 64f), ButtonDark,
             _ui.OnPauseButton);
         MakeButton(hud, "KickButton", "KICK", 28, new Vector2(520f, -260f), new Vector2(150f, 150f), Gold,
@@ -946,26 +990,28 @@ public static class SceneBuilder
         banner.AddComponent<RectTransform>();
         Stretch(banner.GetComponent<RectTransform>());
         _ui.goalBannerPanel = banner;
-        _ui.goalBannerText = MakeText(banner, "GoalBannerText", "", 56, new Vector2(0f, 60f), new Vector2(1000f, 90f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        _ui.goalBannerText = MakeText(banner, "GoalBannerText", "", 54, new Vector2(0f, 60f), new Vector2(1100f, 150f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
         banner.SetActive(false);
 
         // ---- Pause ----
         var pause = MakePanel(canvasGo, "PausePanel", new Color(0.05f, 0.06f, 0.09f, 0.9f));
-        MakeText(pause, "Title", "PAUSED", 48, new Vector2(0f, 180f), new Vector2(600f, 70f), Gold, true, TextAnchor.MiddleCenter);
-        MakeButton(pause, "ResumeButton", "RESUME", 28, new Vector2(0f, 60f), new Vector2(300f, 64f), Gold,
+        MakeText(pause, "Title", "PAUSED", 48, new Vector2(0f, 210f), new Vector2(600f, 70f), Gold, true, TextAnchor.MiddleCenter);
+        MakeButton(pause, "ResumeButton", "RESUME", 28, new Vector2(0f, 112f), new Vector2(320f, 64f), Gold,
             _ui.OnResumeButton);
-        MakeButton(pause, "RestartButton", "RESTART", 26, new Vector2(0f, -30f), new Vector2(300f, 64f), ButtonDark,
+        MakeButton(pause, "PauseSettingsButton", "SETTINGS", 26, new Vector2(0f, 28f), new Vector2(320f, 64f), ButtonDark,
+            _ui.OnSettingsButton);
+        MakeButton(pause, "RestartButton", "RESTART", 26, new Vector2(0f, -56f), new Vector2(320f, 64f), ButtonDark,
             _ui.OnRestartButton);
-        MakeButton(pause, "QuitButton", "QUIT TO MENU", 26, new Vector2(0f, -120f), new Vector2(300f, 64f), ButtonDark,
+        MakeButton(pause, "QuitButton", "QUIT TO MENU", 26, new Vector2(0f, -140f), new Vector2(320f, 64f), ButtonDark,
             _ui.OnQuitToMenuButton);
         _ui.pausePanel = pause;
 
         // ---- Match end ----
         var end = MakePanel(canvasGo, "MatchEndPanel", new Color(0.05f, 0.06f, 0.09f, 0.92f));
-        _ui.matchEndText = MakeText(end, "MatchEndText", "", 52, new Vector2(0f, 120f), new Vector2(900f, 130f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
-        MakeButton(end, "RematchButton", "REMATCH", 28, new Vector2(0f, -40f), new Vector2(300f, 64f), Gold,
+        _ui.matchEndText = MakeText(end, "MatchEndText", "", 52, new Vector2(0f, 130f), new Vector2(900f, 190f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        MakeButton(end, "RematchButton", "REMATCH", 28, new Vector2(0f, -60f), new Vector2(320f, 64f), Gold,
             _ui.OnRematchButton);
-        MakeButton(end, "MainMenuButton", "MAIN MENU", 26, new Vector2(0f, -130f), new Vector2(300f, 64f), ButtonDark,
+        MakeButton(end, "MainMenuButton", "MAIN MENU", 26, new Vector2(0f, -148f), new Vector2(320f, 64f), ButtonDark,
             _ui.OnMainMenuButton);
         _ui.matchEndPanel = end;
 
@@ -975,6 +1021,190 @@ public static class SceneBuilder
         hud.SetActive(false);
         pause.SetActive(false);
         end.SetActive(false);
+    }
+
+    static void BuildSettingsPanel(GameObject canvasGo)
+    {
+        var panel = MakePanel(canvasGo, "SettingsPanel", new Color(0.05f, 0.06f, 0.09f, 1f));
+        _ui.settingsPanel = panel;
+        MakeText(panel, "Title", "SETTINGS", 46, new Vector2(0f, 308f), new Vector2(700f, 60f), Gold, true, TextAnchor.MiddleCenter);
+
+        // Left column: audio + controls.
+        MakeText(panel, "AudioHeader", "AUDIO & CONTROLS", 22, new Vector2(-320f, 248f), new Vector2(560f, 34f), Gold, true, TextAnchor.MiddleCenter);
+        _ui.masterVolumeSlider = MakeSliderRow(panel, "MasterVolume", "Master volume", 196f, 0f, 1f,
+            Foosball.GameSettings.MasterVolume, _ui.OnMasterVolumeChanged, out _ui.masterVolumeValue);
+        _ui.musicVolumeSlider = MakeSliderRow(panel, "MusicVolume", "Music volume", 140f, 0f, 1f,
+            Foosball.GameSettings.MusicVolume, _ui.OnMusicVolumeChanged, out _ui.musicVolumeValue);
+        _ui.sfxVolumeSlider = MakeSliderRow(panel, "SfxVolume", "SFX volume", 84f, 0f, 1f,
+            Foosball.GameSettings.SfxVolume, _ui.OnSfxVolumeChanged, out _ui.sfxVolumeValue);
+        _ui.sensitivitySlider = MakeSliderRow(panel, "Sensitivity", "Rod sensitivity", 28f, 0.5f, 1.5f,
+            Foosball.GameSettings.Sensitivity, _ui.OnSensitivityChanged, out _ui.sensitivityValue);
+        MakeText(panel, "MuteLabel", "Mute all sound", 22, new Vector2(-495f, -28f), new Vector2(230f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        _ui.muteToggle = MakeToggle(panel, "MuteToggle", new Vector2(-345f, -28f),
+            Foosball.GameSettings.Muted, _ui.OnMuteToggleChanged);
+        MakeText(panel, "LeftHint", "Volumes, sensitivity, quality, VFX and\nshake apply immediately.",
+            18, new Vector2(-320f, -110f), new Vector2(560f, 60f), new Color(0.75f, 0.75f, 0.75f), false, TextAnchor.MiddleCenter);
+
+        // Right column: match + display.
+        MakeText(panel, "MatchHeader", "MATCH & DISPLAY", 22, new Vector2(320f, 248f), new Vector2(560f, 34f), Gold, true, TextAnchor.MiddleCenter);
+
+        MakeText(panel, "DifficultyLabel", "AI difficulty", 22, new Vector2(105f, 196f), new Vector2(190f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        _ui.difficultyButtonImages = new[]
+        {
+            MakeIntButton(panel, "DifficultyEasy", "Easy", new Vector2(272f, 196f), new Vector2(108f, 46f), _ui.OnSetDifficulty, 0),
+            MakeIntButton(panel, "DifficultyNormal", "Normal", new Vector2(388f, 196f), new Vector2(108f, 46f), _ui.OnSetDifficulty, 1),
+            MakeIntButton(panel, "DifficultyHard", "Hard", new Vector2(504f, 196f), new Vector2(108f, 46f), _ui.OnSetDifficulty, 2),
+        };
+
+        MakeText(panel, "LengthLabel", "Match length", 22, new Vector2(105f, 140f), new Vector2(190f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        _ui.matchLengthButtonImages = new[]
+        {
+            MakeIntButton(panel, "Length5", "First to 5", new Vector2(300f, 140f), new Vector2(164f, 46f), _ui.OnSetMatchLength, 0),
+            MakeIntButton(panel, "Length10", "First to 10", new Vector2(476f, 140f), new Vector2(164f, 46f), _ui.OnSetMatchLength, 1),
+        };
+
+        MakeText(panel, "BestOfThreeLabel", "Best of 3", 22, new Vector2(105f, 84f), new Vector2(150f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        _ui.bestOfThreeToggle = MakeToggle(panel, "BestOfThreeToggle", new Vector2(215f, 84f),
+            Foosball.GameSettings.BestOfThree, _ui.OnBestOfThreeToggleChanged);
+        MakeText(panel, "ShotClockLabel", "Shot clock", 22, new Vector2(330f, 84f), new Vector2(150f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        _ui.shotClockToggle = MakeToggle(panel, "ShotClockToggle", new Vector2(445f, 84f),
+            Foosball.GameSettings.ShotClockEnabled, _ui.OnShotClockToggleChanged);
+
+        MakeText(panel, "ShotClockLengthLabel", "Clock length", 22, new Vector2(105f, 28f), new Vector2(190f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        var clockBtn = MakeButton(panel, "ShotClockLengthButton", "", 21, new Vector2(388f, 28f), new Vector2(340f, 46f), ButtonDark,
+            _ui.OnShotClockLengthButton);
+        _ui.shotClockLengthText = MakeText(clockBtn.gameObject, "Label", "Standard (10s / 15s)", 21,
+            Vector2.zero, new Vector2(340f, 46f), Color.white, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        _ui.shotClockLengthText.raycastTarget = false;
+
+        MakeText(panel, "QualityLabel", "Graphics", 22, new Vector2(105f, -28f), new Vector2(190f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        _ui.qualityButtonImages = new[]
+        {
+            MakeIntButton(panel, "QualityLow", "Low", new Vector2(272f, -28f), new Vector2(108f, 46f), _ui.OnSetQuality, 0),
+            MakeIntButton(panel, "QualityMedium", "Medium", new Vector2(388f, -28f), new Vector2(108f, 46f), _ui.OnSetQuality, 1),
+            MakeIntButton(panel, "QualityHigh", "High", new Vector2(504f, -28f), new Vector2(108f, 46f), _ui.OnSetQuality, 2),
+        };
+
+        MakeText(panel, "VfxLabel", "VFX", 22, new Vector2(105f, -84f), new Vector2(90f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        _ui.vfxToggle = MakeToggle(panel, "VfxToggle", new Vector2(180f, -84f),
+            Foosball.GameSettings.VfxEnabled, _ui.OnVfxToggleChanged);
+        MakeText(panel, "ShakeLabel", "Screen shake", 22, new Vector2(300f, -84f), new Vector2(190f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        _ui.screenShakeToggle = MakeToggle(panel, "ScreenShakeToggle", new Vector2(430f, -84f),
+            Foosball.GameSettings.ScreenShake, _ui.OnScreenShakeToggleChanged);
+
+        MakeText(panel, "MatchHint", "Difficulty, length, best of 3 and shot clock\napply to the next match.",
+            18, new Vector2(320f, -140f), new Vector2(560f, 56f), new Color(0.75f, 0.75f, 0.75f), false, TextAnchor.MiddleCenter);
+
+        MakeButton(panel, "ResetSettingsButton", "RESET TO DEFAULTS", 23, new Vector2(-190f, -238f), new Vector2(340f, 58f), ButtonDark,
+            _ui.OnResetSettingsButton);
+        MakeButton(panel, "SettingsBackButton", "BACK", 25, new Vector2(190f, -238f), new Vector2(340f, 58f), Gold,
+            _ui.OnSettingsBackButton);
+        MakeText(panel, "SavedHint", "Settings save automatically and survive restart.", 18,
+            new Vector2(0f, -300f), new Vector2(800f, 30f), new Color(0.75f, 0.75f, 0.75f), false, TextAnchor.MiddleCenter);
+
+        panel.SetActive(false);
+        _ui.RefreshSettingsUI();
+    }
+
+    /// <summary>Label + slider + value text row. Slider listener is PERSISTENT.</summary>
+    static Slider MakeSliderRow(GameObject parent, string name, string label, float y,
+        float min, float max, float value,
+        UnityEngine.Events.UnityAction<float> onChanged, out Text valueText)
+    {
+        MakeText(parent, name + "Label", label, 22, new Vector2(-495f, y), new Vector2(230f, 36f), Color.white, false, TextAnchor.MiddleLeft);
+        var go = new GameObject(name + "Slider");
+        go.transform.SetParent(parent.transform, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(-215f, y);
+        rt.sizeDelta = new Vector2(290f, 36f);
+
+        var bg = MakeImage(go, "Background", Vector2.zero, new Vector2(290f, 14f), new Color(0.16f, 0.17f, 0.22f));
+        bg.GetComponent<Image>().raycastTarget = true;
+        var fillArea = new GameObject("Fill Area");
+        fillArea.transform.SetParent(go.transform, false);
+        var fillAreaRt = fillArea.AddComponent<RectTransform>();
+        fillAreaRt.anchorMin = new Vector2(0f, 0.5f);
+        fillAreaRt.anchorMax = new Vector2(1f, 0.5f);
+        fillAreaRt.anchoredPosition = Vector2.zero;
+        fillAreaRt.sizeDelta = new Vector2(-20f, 14f);
+        var fill = MakeImage(fillArea, "Fill", Vector2.zero, new Vector2(10f, 14f), Gold);
+        var fillRt = fill.GetComponent<RectTransform>();
+        fillRt.anchorMin = new Vector2(0f, 0f);
+        fillRt.anchorMax = new Vector2(1f, 1f);
+        fillRt.anchoredPosition = Vector2.zero;
+        fillRt.sizeDelta = Vector2.zero;
+        var handleArea = new GameObject("Handle Slide Area");
+        handleArea.transform.SetParent(go.transform, false);
+        var handleAreaRt = handleArea.AddComponent<RectTransform>();
+        handleAreaRt.anchorMin = Vector2.zero;
+        handleAreaRt.anchorMax = Vector2.one;
+        handleAreaRt.anchoredPosition = Vector2.zero;
+        handleAreaRt.sizeDelta = new Vector2(-20f, 0f);
+        // Handle height: Slider stretches handle anchors vertically (0..1),
+        // so sizeDelta.y adds to the slide-area height — use a negative
+        // inset for a ~30px handle instead of a 64px white block.
+        var handle = MakeImage(handleArea, "Handle", Vector2.zero, new Vector2(24f, -6f), Color.white);
+
+        var slider = go.AddComponent<Slider>();
+        slider.minValue = min;
+        slider.maxValue = max;
+        slider.value = value;
+        slider.fillRect = fillRt;
+        slider.handleRect = handle.GetComponent<RectTransform>();
+        slider.targetGraphic = handle.GetComponent<Image>();
+        slider.direction = Slider.Direction.LeftToRight;
+        // Persistent listener — AddListener would not serialize (bug 9 class).
+        UnityEventTools.AddPersistentListener<float>(slider.onValueChanged, onChanged);
+
+        valueText = MakeText(parent, name + "Value", "", 21, new Vector2(-28f, y), new Vector2(80f, 36f),
+            Color.white, true, TextAnchor.MiddleLeft).GetComponent<Text>();
+        return slider;
+    }
+
+    /// <summary>Checkbox toggle with gold checkmark. Listener is PERSISTENT.</summary>
+    static Toggle MakeToggle(GameObject parent, string name, Vector2 pos, bool isOn,
+        UnityEngine.Events.UnityAction<bool> onChanged)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent.transform, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = new Vector2(40f, 40f);
+        var bg = MakeImage(go, "Background", Vector2.zero, new Vector2(40f, 40f), new Color(0.16f, 0.17f, 0.22f));
+        var check = MakeImage(go, "Checkmark", Vector2.zero, new Vector2(26f, 26f), Gold);
+        check.GetComponent<Image>().raycastTarget = false;
+        var toggle = go.AddComponent<Toggle>();
+        toggle.targetGraphic = bg.GetComponent<Image>();
+        toggle.graphic = check.GetComponent<Image>();
+        toggle.isOn = isOn;
+        UnityEventTools.AddPersistentListener<bool>(toggle.onValueChanged, onChanged);
+        return toggle;
+    }
+
+    /// <summary>Segmented-choice button carrying an int argument (persistent listener). Returns its background Image for selected-state colouring.</summary>
+    static Image MakeIntButton(GameObject parent, string name, string label, Vector2 pos, Vector2 size,
+        UnityEngine.Events.UnityAction<int> onClick, int argument)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent.transform, false);
+        var img = go.AddComponent<Image>();
+        img.sprite = WhiteSprite();
+        img.color = ButtonDark;
+        var btn = go.AddComponent<Button>();
+        UnityEventTools.AddIntPersistentListener(btn.onClick, onClick, argument);
+        var colors = btn.colors;
+        colors.highlightedColor = new Color(0.34f, 0.36f, 0.44f);
+        colors.pressedColor = new Color(0.15f, 0.16f, 0.22f);
+        btn.colors = colors;
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        var t = MakeText(go, "Label", label, 21, Vector2.zero, size, Color.white, true, TextAnchor.MiddleCenter);
+        t.GetComponent<Text>().raycastTarget = false;
+        return img;
     }
 
     static GameObject MakePanel(GameObject parent, string name, Color color)

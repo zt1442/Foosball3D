@@ -102,7 +102,7 @@ public static class QAHarness
         SessionState.SetInt(KicksKey, 0);
         double now = EditorApplication.timeSinceStartup;
         SessionState.SetFloat(DeadlineKey, (float)now + 60f);
-        SessionState.SetFloat(OverallKey, (float)now + 1500f); // 25 min watchdog
+        SessionState.SetFloat(OverallKey, (float)now + 2700f); // 45 min watchdog (Normal/Hard/10/Bo3 matches added)
         Directory.CreateDirectory(LogDir());
         File.WriteAllText(LogPath(), "QAHarness run started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\n");
         Application.logMessageReceived += OnLog;
@@ -202,6 +202,12 @@ public static class QAHarness
             case 9: return 30f;
             case 10: return 480f;
             case 11: return 120f;
+            case 12: return 60f;
+            case 13: return 120f;
+            case 14: return 600f; // Normal AI full match
+            case 15: return 600f; // Hard AI full match
+            case 16: return 300f; // first to 10 (forced-goal flow)
+            case 17: return 300f; // best of 3 (forced-goal flow)
             default: return 30f;
         }
     }
@@ -222,7 +228,13 @@ public static class QAHarness
             case 9: return "local 2-player smoke";
             case 10: return "full match to 5, bot vs Easy AI";
             case 11: return "physics stress (20 kicks)";
-            case 12: return "screenshots + finish";
+            case 12: return "settings apply + persist across simulated restart";
+            case 13: return "pause / settings navigation";
+            case 14: return "full match vs Normal AI";
+            case 15: return "full match vs Hard AI";
+            case 16: return "first to 10 completes";
+            case 17: return "best of 3 series completes";
+            case 18: return "screenshots (incl. 1920x1080) + finish";
             default: return "?";
         }
     }
@@ -283,7 +295,13 @@ public static class QAHarness
             case 9: StepTwoPlayer(); break;
             case 10: StepFullMatch(); break;
             case 11: StepStress(); break;
-            case 12: StepFinish(); break;
+            case 12: StepSettings(); break;
+            case 13: StepPauseSettingsNav(); break;
+            case 14: StepAiMatch(1); break;
+            case 15: StepAiMatch(2); break;
+            case 16: StepForcedMatch(10, false); break;
+            case 17: StepForcedMatch(5, true); break;
+            case 18: StepFinish(); break;
             default: EndRun(); break;
         }
     }
@@ -302,13 +320,18 @@ public static class QAHarness
         Assert(AudioManager.Instance != null, "AudioManager exists", "");
         Assert(gm.Rods != null && gm.Rods.Count == 8, "8 rods present", "");
         Assert(gm.Ball != null, "Ball present", "");
+        // Deterministic settings for the whole run (editor PlayerPrefs may
+        // hold values from a previous session).
+        GameSettings.ResetToDefaults();
+        if (AudioManager.Instance != null) AudioManager.Instance.ApplyVolumes();
+        if (UIManager.Instance != null) UIManager.Instance.RefreshSettingsUI();
         // Mute toggle flips the mixer MasterVolume.
         var audio = AudioManager.Instance;
         bool before = audio.IsMuted;
         audio.ToggleMute();
         float vol = 0f;
         bool ok = audio.mixer != null && audio.mixer.GetFloat("MasterVolume", out vol);
-        Assert(ok && Mathf.Approximately(vol, audio.IsMuted ? -80f : 0f),
+        Assert(ok && Mathf.Abs(vol - (audio.IsMuted ? -80f : 0f)) < 0.6f,
             "mute toggle flips MasterVolume", "muted=" + audio.IsMuted + " vol=" + vol);
         if (audio.IsMuted != before) audio.ToggleMute(); // restore
         CapturePng("qa_menu");
@@ -318,6 +341,7 @@ public static class QAHarness
     static void StepStartMatch()
     {
         // Via the REAL button handler (not a direct GameManager call).
+        GameSettings.Difficulty = 0; // Easy for the opening steps
         UIManager.Instance.OnPlayVsAIButton();
         Assert(Gm.Phase == GamePhase.Countdown, "Play vs AI starts the countdown", "phase=" + Gm.Phase);
         SetStep(2);
@@ -807,9 +831,245 @@ public static class QAHarness
         }
     }
 
+
+    // ------------------------------------------------------------------
+    // Settings / pause-nav / AI difficulties / match formats (polish branch)
+    // ------------------------------------------------------------------
+
+    static void StepSettings()
+    {
+        var ui = UIManager.Instance;
+        var audio = AudioManager.Instance;
+        if (Gm.Phase == GamePhase.MatchEnd || Gm.Phase == GamePhase.Playing) Gm.QuitToMenu();
+        Time.timeScale = 1f;
+        GameSettings.ResetToDefaults();
+        audio.ApplyVolumes();
+        ui.RefreshSettingsUI();
+
+        ui.OnSettingsButton();
+        Assert(ui.SettingsOpen, "settings opens from main menu", "");
+
+        // Drive the REAL controls (persistent listeners fire on value set).
+        ui.masterVolumeSlider.value = 0.5f;
+        ui.musicVolumeSlider.value = 0.3f;
+        ui.sfxVolumeSlider.value = 0.4f;
+        ui.sensitivitySlider.value = 1.25f;
+        ui.muteToggle.isOn = true;
+        ui.bestOfThreeToggle.isOn = true;
+        ui.shotClockToggle.isOn = false;
+        ui.vfxToggle.isOn = false;
+        ui.screenShakeToggle.isOn = false;
+        ui.OnSetDifficulty(2);
+        ui.OnSetMatchLength(1);
+        ui.OnSetQuality(2);
+        ui.OnShotClockLengthButton(); // Standard -> Long
+
+        Assert(Mathf.Approximately(GameSettings.MasterVolume, 0.5f)
+            && Mathf.Approximately(GameSettings.MusicVolume, 0.3f)
+            && Mathf.Approximately(GameSettings.SfxVolume, 0.4f)
+            && Mathf.Approximately(GameSettings.Sensitivity, 1.25f),
+            "settings sliders apply", "master=" + GameSettings.MasterVolume + " sens=" + GameSettings.Sensitivity);
+        Assert(GameSettings.Muted && GameSettings.BestOfThree && !GameSettings.ShotClockEnabled
+            && !GameSettings.VfxEnabled && !GameSettings.ScreenShake,
+            "settings toggles apply", "");
+        Assert(GameSettings.Difficulty == 2 && GameSettings.TargetScore == 10
+            && GameSettings.Quality == 2 && GameSettings.ShotClockPreset == 2,
+            "settings segmented choices apply", "diff=" + GameSettings.Difficulty + " target=" + GameSettings.TargetScore);
+
+        float db;
+        Assert(audio.TryGetMixerDb("MasterVolume", out db) && db <= -79f,
+            "mute drives mixer MasterVolume to -80 dB", "db=" + db);
+
+        // Simulated restart: drop the cache, re-read PlayerPrefs.
+        GameSettings.ReloadFromPrefs();
+        Assert(Mathf.Approximately(GameSettings.MasterVolume, 0.5f)
+            && GameSettings.Difficulty == 2 && GameSettings.TargetScore == 10
+            && GameSettings.BestOfThree && !GameSettings.ShotClockEnabled
+            && Mathf.Approximately(GameSettings.Sensitivity, 1.25f),
+            "settings persist across simulated restart", "");
+        ui.RefreshSettingsUI();
+        Assert(Mathf.Approximately(ui.masterVolumeSlider.value, 0.5f)
+            && ui.bestOfThreeToggle.isOn && !ui.shotClockToggle.isOn,
+            "settings UI reflects persisted values after restart", "");
+
+        ui.muteToggle.isOn = false;
+        Assert(audio.TryGetMixerDb("MasterVolume", out db) && Mathf.Abs(db - (-6.02f)) < 0.6f,
+            "master volume 50% = -6 dB on mixer", "db=" + db.ToString("F2"));
+
+        ui.OnResetSettingsButton();
+        Assert(Mathf.Approximately(GameSettings.MasterVolume, 1f)
+            && GameSettings.Difficulty == 1 && GameSettings.TargetScore == 5
+            && !GameSettings.BestOfThree && GameSettings.ShotClockEnabled
+            && GameSettings.Quality == 1 && GameSettings.VfxEnabled,
+            "reset to defaults restores settings", "");
+        ui.OnSettingsBackButton();
+        Assert(!ui.SettingsOpen, "settings back returns to menu", "");
+        SetStep(13);
+    }
+
+    static void StepPauseSettingsNav()
+    {
+        int sub = SessionState.GetInt(SubKey, 0);
+        var ui = UIManager.Instance;
+        if (sub == 0)
+        {
+            GameSettings.ResetToDefaults();
+            ui.RefreshSettingsUI();
+            Gm.QuitToMenu();
+            Gm.StartMatch(GameMode.VsAI, 0, 5, false);
+            SessionState.SetInt(SubKey, 1);
+        }
+        else if (sub == 1)
+        {
+            if (Gm.Phase != GamePhase.Playing) return;
+            ui.OnPauseButton();
+            Assert(Gm.Phase == GamePhase.Paused && ui.pausePanel.activeSelf,
+                "pause menu shows from HUD pause button", "phase=" + Gm.Phase);
+            ui.OnSettingsButton();
+            Assert(ui.SettingsOpen && !ui.pausePanel.activeSelf,
+                "settings opens from pause menu", "");
+            ui.sensitivitySlider.value = 0.75f;
+            Assert(Mathf.Approximately(GameSettings.Sensitivity, 0.75f)
+                && Mathf.Approximately(Gm.Rods[3].slideSpeedMultiplier, 0.75f)
+                && Mathf.Approximately(Gm.Rods[4].slideSpeedMultiplier, 1f),
+                "sensitivity applies live to human rods only",
+                "P1 rod x" + Gm.Rods[3].slideSpeedMultiplier + " AI rod x" + Gm.Rods[4].slideSpeedMultiplier);
+            ui.OnSettingsBackButton();
+            Assert(!ui.SettingsOpen && ui.pausePanel.activeSelf && Gm.Phase == GamePhase.Paused,
+                "settings back returns to pause menu (still paused)", "");
+            ui.OnResumeButton();
+            Assert(Gm.Phase == GamePhase.Playing && Time.timeScale == 1f,
+                "resume from pause menu continues play", "phase=" + Gm.Phase);
+            GameSettings.ResetToDefaults();
+            Gm.ApplySensitivity();
+            ui.RefreshSettingsUI();
+            Gm.QuitToMenu();
+            SetStep(14);
+        }
+    }
+
+    static void StepAiMatch(int difficulty)
+    {
+        int sub = SessionState.GetInt(SubKey, 0);
+        string name = difficulty == 1 ? "Normal" : "Hard";
+        if (sub == 0)
+        {
+            Gm.QuitToMenu();
+            Gm.StartMatch(GameMode.VsAI, difficulty, 5, false);
+            Time.timeScale = 3f;
+            QaLog(name + " AI full match started");
+            SessionState.SetInt(SubKey, 1);
+            return;
+        }
+        if (Gm.Phase == GamePhase.MatchEnd)
+        {
+            Time.timeScale = 1f;
+            Assert(Gm.Goals[0] == 5 || Gm.Goals[1] == 5,
+                name + " AI full match completes (first to 5)",
+                "final score=" + Gm.Goals[0] + "-" + Gm.Goals[1]);
+            CapturePng("qa_matchend_" + name.ToLower());
+            SetStep(difficulty == 1 ? 15 : 16);
+            return;
+        }
+        if (Gm.Phase == GamePhase.Playing) BotTick(0);
+    }
+
+    static bool _seriesMidAsserted;
+    static int _forcedGoalsDone;
+
+    /// <summary>
+    /// Match-format flow test (first-to-10 / best-of-3): goals are scored
+    /// through real physics (ball at rod 5's foot, kicked down a cleared
+    /// lane — same method as the forced-goal step) with the AI held off,
+    /// so the format logic is exercised end-to-end quickly. AI opposition
+    /// itself is proven by the Normal/Hard full matches above.
+    /// </summary>
+    static void StepForcedMatch(int target, bool bestOfThree)
+    {
+        int sub = SessionState.GetInt(SubKey, 0);
+        string label = bestOfThree ? "best of 3" : "first to 10";
+        if (sub == 0)
+        {
+            Gm.QuitToMenu();
+            Gm.StartMatch(GameMode.VsAI, 0, target, bestOfThree);
+            Time.timeScale = 3f;
+            _seriesMidAsserted = false;
+            _forcedGoalsDone = 0;
+            QaLog(label + " flow test started (target " + target + ")");
+            SessionState.SetInt(SubKey, 1);
+            return;
+        }
+        if (Gm.Phase == GamePhase.MatchEnd)
+        {
+            Time.timeScale = 1f;
+            if (bestOfThree)
+                Assert(Gm.GamesWon[0] == 2 && Gm.Goals[0] == target,
+                    "best of 3 series completes (2 games won)",
+                    "series=" + Gm.GamesWon[0] + "-" + Gm.GamesWon[1] + " last game=" + Gm.Goals[0] + "-" + Gm.Goals[1]);
+            else
+                Assert(Gm.Goals[0] == 10,
+                    "first to 10 completes", "final score=" + Gm.Goals[0] + "-" + Gm.Goals[1]);
+            SetStep(bestOfThree ? 18 : 17);
+            return;
+        }
+        if (bestOfThree && !_seriesMidAsserted && Gm.GamesWon[0] == 1)
+        {
+            _seriesMidAsserted = true;
+            Assert(Gm.Phase != GamePhase.MatchEnd,
+                "best of 3: winning game 1 does not end the series",
+                "series=" + Gm.GamesWon[0] + "-" + Gm.GamesWon[1] + " phase=" + Gm.Phase);
+        }
+        if (Gm.Phase != GamePhase.Playing) return;
+        Gm.aiController.enabled = false; // held off: format flow, not AI test
+
+        if (sub == 1)
+        {
+            _goalBaseline = SessionState.GetInt(GoalsKey, 0);
+            Gm.SubmitCommand(new RodCommand(1, GapCenteringFraction(Gm.Rods[6]), false, 6, Time.time));
+            Gm.SubmitCommand(new RodCommand(1, GapCenteringFraction(Gm.Rods[7]), false, 7, Time.time));
+            Gm.SubmitCommand(new RodCommand(0, 0f, false, 5, Time.time));
+            SessionState.SetFloat(WaitUntilKey, (float)EditorApplication.timeSinceStartup + 0.5f);
+            SessionState.SetInt(SubKey, 2);
+        }
+        else if (sub == 2)
+        {
+            if (EditorApplication.timeSinceStartup < SessionState.GetFloat(WaitUntilKey, 0f)) return;
+            var ball = Gm.Ball;
+            ball.GetComponent<Rigidbody>().linearVelocity = Vector3.zero;
+            ball.transform.position = new Vector3(2.61f, Gm.tableConfig.ballRadius, 0f);
+            Gm.SubmitCommand(new RodCommand(0, 0f, true, 5, Time.time));
+            SessionState.SetFloat(WaitUntilKey, (float)EditorApplication.timeSinceStartup + 6f);
+            SessionState.SetInt(SubKey, 3);
+        }
+        else if (sub == 3)
+        {
+            if (SessionState.GetInt(GoalsKey, 0) > _goalBaseline)
+            {
+                _forcedGoalsDone++;
+                QaLog(label + ": forced goal " + _forcedGoalsDone
+                    + " score=" + Gm.Goals[0] + "-" + Gm.Goals[1]
+                    + " games=" + Gm.GamesWon[0] + "-" + Gm.GamesWon[1]);
+                SessionState.SetInt(SubKey, 1);
+            }
+            else if (EditorApplication.timeSinceStartup > SessionState.GetFloat(WaitUntilKey, 0f))
+            {
+                Assert(false, label + " forced goal registers",
+                    "no goal in 6 s; ball at " + Gm.Ball.transform.position
+                    + " score=" + Gm.Goals[0] + "-" + Gm.Goals[1]);
+                SetStep(bestOfThree ? 18 : 17);
+            }
+        }
+    }
+
     static void StepFinish()
     {
         CapturePng("qa_final");
+        CapturePng("qa_1920x1080", 1920, 1080);
+        var scaler = UnityEngine.Object.FindFirstObjectByType<UnityEngine.UI.CanvasScaler>();
+        Assert(scaler != null && scaler.referenceResolution == new Vector2(1280f, 720f)
+            && scaler.uiScaleMode == UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize,
+            "canvas scaler scales 1280x720 reference to 1920x1080", scaler != null ? scaler.referenceResolution.ToString() : "no scaler");
+        GameSettings.ResetToDefaults();
         Time.timeScale = 1f;
         EndRun();
     }
@@ -850,13 +1110,14 @@ public static class QAHarness
     // Screenshots
     // ------------------------------------------------------------------
 
-    static void CapturePng(string name)
+    static void CapturePng(string name) => CapturePng(name, 1280, 720);
+
+    static void CapturePng(string name, int w, int h)
     {
         try
         {
             var cam = Camera.main;
             if (cam == null) return;
-            int w = 1280, h = 720;
             float prevAspect = cam.aspect;
             cam.aspect = (float)w / h;
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);

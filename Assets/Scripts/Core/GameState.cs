@@ -77,6 +77,7 @@ namespace Foosball
         public static event Action<int, int> ScoreChanged; // side, goals
         public static event Action<PlayerSide, int, int> GoalScored; // scorer, scorer goals, other goals
         public static event Action<PlayerSide> MatchWon;
+        public static event Action<PlayerSide, int, int> GameWon; // game winner, games won P1, games won P2 (best-of-3)
         public static event Action<int> CountdownChanged; // 3, 2, 1, 0 = GO
         public static event Action<int> ServeStarted; // serving side
         public static event Action<Vector3, float> BallImpacted; // pos, impact strength 0..1
@@ -93,6 +94,7 @@ namespace Foosball
         public static void RaiseScoreChanged(int side, int goals) => ScoreChanged?.Invoke(side, goals);
         public static void RaiseGoalScored(PlayerSide scorer, int scorerGoals, int otherGoals) => GoalScored?.Invoke(scorer, scorerGoals, otherGoals);
         public static void RaiseMatchWon(PlayerSide s) => MatchWon?.Invoke(s);
+        public static void RaiseGameWon(PlayerSide s, int g0, int g1) => GameWon?.Invoke(s, g0, g1);
         public static void RaiseCountdownChanged(int v) => CountdownChanged?.Invoke(v);
         public static void RaiseServeStarted(int side) => ServeStarted?.Invoke(side);
         public static void RaiseBallImpacted(Vector3 pos, float strength) => BallImpacted?.Invoke(pos, strength);
@@ -111,6 +113,7 @@ namespace Foosball
             ScoreChanged = null;
             GoalScored = null;
             MatchWon = null;
+            GameWon = null;
             CountdownChanged = null;
             ServeStarted = null;
             BallImpacted = null;

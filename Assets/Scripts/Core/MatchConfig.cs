@@ -7,6 +7,6 @@ namespace Foosball
     public class MatchConfig : ScriptableObject
     {
         public int targetScore = 5;   // first to this many goals wins the game
-        public bool bestOfThree = false; // M3 — not implemented in the M2 vertical slice
+        public bool bestOfThree = false; // series: first to win 2 games (settings snapshot at match start)
     }
 }

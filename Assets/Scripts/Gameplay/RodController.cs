@@ -29,6 +29,8 @@ namespace Foosball
         public Transform[] figures = new Transform[0];
 
         public int OwnerSide => ownerSide;
+        /// <summary>Human control sensitivity multiplier (settings); 1 for AI rods. Set by GameManager.</summary>
+        public float slideSpeedMultiplier = 1f;
         public bool IsSwinging => _swingState == SwingState.Swinging;
         public float SlideFraction { get; private set; }
         public float CurrentSlideOffset => _slideOffset;
@@ -57,7 +59,7 @@ namespace Foosball
             // Slide: move toward the target offset at the capped speed.
             if (config != null)
             {
-                float maxStep = config.maxSlideSpeed * Time.fixedDeltaTime;
+                float maxStep = config.maxSlideSpeed * Mathf.Max(0.1f, slideSpeedMultiplier) * Time.fixedDeltaTime;
                 float next = Mathf.MoveTowards(_slideOffset, _targetSlideOffset, maxStep);
                 if (!Mathf.Approximately(next, _slideOffset))
                 {
@@ -191,6 +193,26 @@ namespace Foosball
                 swingAngle = swingPivot != null ? swingPivot.localEulerAngles.z : 0f,
                 swinging = _swingState != SwingState.Idle
             };
+        }
+
+        /// <summary>
+        /// Come to rest smoothly: slide target back to centre and let any
+        /// swing finish its reset, ending upright (match end / quit).
+        /// FixedUpdate keeps running outside Playing, so rods settle.
+        /// </summary>
+        public void ComeToRest()
+        {
+            SlideFraction = 0f;
+            _targetSlideOffset = 0f;
+            if (_swingState == SwingState.Swinging)
+            {
+                _swingState = SwingState.Resetting;
+                _swingTimer = 0f;
+            }
+            else if (_swingState == SwingState.Idle)
+            {
+                SetSwingAngle(0f);
+            }
         }
 
         /// <summary>Reset to rest (used when staging the scene for screenshots).</summary>

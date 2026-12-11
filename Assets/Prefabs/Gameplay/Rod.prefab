@@ -284,6 +284,7 @@ MonoBehaviour:
   config: {fileID: 0}
   swingPivot: {fileID: 8933036182894574792}
   figures: []
+  slideSpeedMultiplier: 1
 --- !u!1 &7272980480412905067
 GameObject:
   m_ObjectHideFlags: 0

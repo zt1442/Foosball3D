@@ -56,33 +56,36 @@ namespace Foosball
 
         void OnGoalScored(PlayerSide scorer, int scorerGoals, int otherGoals)
         {
+            if (!GameSettings.VfxEnabled) return;
             // Burst at the goal mouth the ball entered (scorer's target goal).
             float x = scorer == PlayerSide.Player1 ? 6f : -6f;
-            Burst(new Vector3(x, 0.4f, 0f), new Color(1f, 0.85f, 0.2f, 0.85f), 0.5f);
+            Burst(new Vector3(x * 0.92f, 0.4f, 0f), new Color(1f, 0.85f, 0.2f, 0.85f), 0.4f);
             // A little confetti over the scorer's half.
             float cx = scorer == PlayerSide.Player1 ? 3f : -3f;
             for (int i = 0; i < 2; i++)
-                Burst(new Vector3(cx + Random.Range(-1f, 1f), 1.2f, Random.Range(-1.5f, 1.5f)),
-                    i % 2 == 0 ? new Color(1f, 0.85f, 0.2f, 0.85f) : new Color(0.3f, 0.7f, 1f, 0.85f), 0.6f);
+                Burst(new Vector3(Mathf.Clamp(cx + Random.Range(-0.8f, 0.8f), -5f, 5f), 1.1f, Random.Range(-1.8f, 1.8f)),
+                    i % 2 == 0 ? new Color(1f, 0.85f, 0.2f, 0.85f) : new Color(0.3f, 0.7f, 1f, 0.85f), 0.45f);
         }
 
         void OnMatchWon(PlayerSide winner)
         {
+            if (!GameSettings.VfxEnabled) return;
             // Confetti rain over the winner's half.
             float x = winner == PlayerSide.Player1 ? 3f : -3f;
             for (int i = 0; i < 5; i++)
-                Burst(new Vector3(x + Random.Range(-2f, 2f), 1.5f, Random.Range(-2f, 2f)),
-                    i % 2 == 0 ? new Color(1f, 0.85f, 0.2f, 0.85f) : new Color(0.3f, 0.7f, 1f, 0.85f), 0.6f);
+                Burst(new Vector3(Mathf.Clamp(x + Random.Range(-1.6f, 1.6f), -5f, 5f), 1.4f, Random.Range(-2.2f, 2.2f)),
+                    i % 2 == 0 ? new Color(1f, 0.85f, 0.2f, 0.85f) : new Color(0.3f, 0.7f, 1f, 0.85f), 0.45f);
         }
 
         void OnBallImpacted(Vector3 pos, float strength)
         {
+            if (!GameSettings.VfxEnabled) return;
             if (strength <= 0.55f) return;
             // Throttle: one hard shot into a cluster raises many impacts
             // within a few frames; a burst every 0.2 s reads as dust.
             if (Time.time - _lastImpactBurstTime < 0.2f) return;
             _lastImpactBurstTime = Time.time;
-            Burst(pos + Vector3.up * 0.1f, new Color(0.9f, 0.85f, 0.75f, 0.7f), 0.35f);
+            Burst(pos + Vector3.up * 0.1f, new Color(0.9f, 0.85f, 0.75f, 0.7f), 0.28f);
         }
 
         void Burst(Vector3 pos, Color color, float size)

@@ -13,8 +13,12 @@ MonoBehaviour:
   m_Name: AI_Normal
   m_EditorClassIdentifier: 
   displayName: Normal
-  reactionTime: 1.6
-  aimError: 0.18
-  kickMistiming: 0.25
-  firstShotDelay: 1.5
-  maxSlideError: 0.3
+  reactionTime: 0.9
+  aimError: 0.12
+  kickMistiming: 0.18
+  firstShotDelay: 0.9
+  maxSlideError: 0.25
+  anticipation: 0.55
+  perRodControl: 1
+  defensiveBias: 0.6
+  kickReachBonus: 0.05
