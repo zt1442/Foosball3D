@@ -32,6 +32,9 @@ namespace Foosball
         /// <summary>Human control sensitivity multiplier (settings); 1 for AI rods. Set by GameManager.</summary>
         public float slideSpeedMultiplier = 1f;
         public bool IsSwinging => _swingState == SwingState.Swinging;
+        /// <summary>Last accepted kick direction: +1 clockwise/forward, -1 anti-clockwise/reverse.</summary>
+        public int CurrentKickDirection { get; private set; } = (int)KickDirection.Clockwise;
+        public bool IsKickCoolingDown => _cooldownTimer > 0f;
         public float SlideFraction { get; private set; }
         public float CurrentSlideOffset => _slideOffset;
 
@@ -43,6 +46,7 @@ namespace Foosball
         Rigidbody _rb;
         SwingState _swingState = SwingState.Idle;
         float _swingTimer;
+        float _cooldownTimer;
         float _slideOffset;       // current Z offset from rest
         float _targetSlideOffset; // desired Z offset
 
@@ -70,14 +74,25 @@ namespace Foosball
                 }
             }
 
+            if (_cooldownTimer > 0f)
+                _cooldownTimer = Mathf.Max(0f, _cooldownTimer - Time.fixedDeltaTime);
+
             // Kick swing state machine (explicit rotation update — gameplay
-            // state stays separate from any render tween).
+            // state stays separate from any render tween). Clockwise is the
+            // owner's attacking swing; anti-clockwise reverses the signed
+            // arc. Both are capped well below a full turn.
             if (_swingState == SwingState.Idle || config == null) return;
             _swingTimer += Time.fixedDeltaTime;
-            float arc = config.swingArcDegrees * AttackDirection;
+            float arcDegrees = CurrentKickDirection < 0
+                ? config.reverseSwingArcDegrees
+                : config.swingArcDegrees;
+            float arc = arcDegrees * AttackDirection * CurrentKickDirection;
             if (_swingState == SwingState.Swinging)
             {
-                float t = Mathf.Clamp01(_swingTimer / config.swingSeconds);
+                float swingSeconds = CurrentKickDirection < 0
+                    ? config.reverseSwingSeconds
+                    : config.swingSeconds;
+                float t = Mathf.Clamp01(_swingTimer / Mathf.Max(0.01f, swingSeconds));
                 // Fast out (ease-out quad) to the full arc.
                 float eased = 1f - (1f - t) * (1f - t);
                 SetSwingAngle(arc * eased);
@@ -95,6 +110,7 @@ namespace Foosball
                 if (t >= 1f)
                 {
                     _swingState = SwingState.Idle;
+                    _cooldownTimer = Mathf.Max(0f, config.kickCooldownSeconds);
                     SetSwingAngle(0f);
                 }
             }
@@ -114,10 +130,18 @@ namespace Foosball
             _targetSlideOffset = SlideFraction * config.travelRange;
         }
 
-        /// <summary>Start a kick swing (ignored while already swinging/resetting).</summary>
-        public void Kick()
+        /// <summary>
+        /// Start a kick swing in the requested direction (ignored while
+        /// swinging, resetting, or in the short recovery cooldown).
+        /// +1 = clockwise/forward for this rod's owner; -1 =
+        /// anti-clockwise/reverse.
+        /// </summary>
+        public void Kick(int kickDirection = (int)KickDirection.Clockwise)
         {
-            if (_swingState != SwingState.Idle) return;
+            if (_swingState != SwingState.Idle || _cooldownTimer > 0f) return;
+            CurrentKickDirection = kickDirection < 0
+                ? (int)KickDirection.AntiClockwise
+                : (int)KickDirection.Clockwise;
             _swingState = SwingState.Swinging;
             _swingTimer = 0f;
             // Kick impulse: if the ball is in reach of a figure on this rod,
@@ -130,7 +154,7 @@ namespace Foosball
             // ball is 0.36 ahead and moving 6.5 u/s, the foot gains only
             // ~0.13 over the whole 0.18 s swing, so it never catches it.
             // Stationary figures still block the ball by physics collision.)
-            TryKickBall();
+            TryKickBall(CurrentKickDirection);
         }
 
         /// <summary>Z position of the figure nearest to a given Z (for AI alignment).</summary>
@@ -161,27 +185,33 @@ namespace Foosball
         }
 
         /// <summary>
-        /// Strike the ball if it is in front of this rod and within reach of
-        /// a figure on it. Forward from the swing; lateral from the ball's
-        /// offset against the nearest figure's foot.
+        /// Strike the ball if it is on the striking side of this rod and
+        /// within reach of a figure. The impulse follows the foot's swing
+        /// direction: clockwise strikes toward the opponent goal;
+        /// anti-clockwise strikes backward at a softer pass/trap speed.
+        /// Lateral aim comes from the ball's offset against the nearest
+        /// figure's foot and mirrors with the striking face.
         /// </summary>
-        void TryKickBall()
+        void TryKickBall(int kickDirection)
         {
             var gm = GameManager.Instance;
             if (gm == null || gm.Ball == null || gm.ballConfig == null || gm.tableConfig == null) return;
             Vector3 bp = gm.Ball.transform.position;
-            float dir = AttackDirection;
-            // Ball must be in front of the rod (toward the attack direction),
-            // within the foot's reach along the pitch.
-            float relX = (bp.x - transform.position.x) * dir;
+            float strikeDir = AttackDirection * (kickDirection < 0 ? -1f : 1f);
+            // Ball must be in front of the swinging foot, whichever way the
+            // foot is travelling, within reach along the pitch.
+            float relX = (bp.x - transform.position.x) * strikeDir;
             if (relX < -0.2f || relX > 0.6f) return;
             // ...and within reach of a figure along the rod (z).
             if (!CanReach(bp.z, gm.tableConfig.ballRadius)) return;
             float nearestZ = ClosestFigureZ(bp.z);
-            float lateral = Mathf.Clamp((bp.z - nearestZ) / 0.22f, -1f, 1f);
+            float lateral = Mathf.Clamp((bp.z - nearestZ) / 0.22f, -1f, 1f) * (kickDirection < 0 ? -1f : 1f);
             var cfg = gm.ballConfig;
+            float speed = cfg.kickBaseSpeed * (kickDirection < 0
+                ? Mathf.Clamp(cfg.reverseKickSpeedFactor, 0.1f, 1f)
+                : 1f);
             gm.Ball.ApplyKickVelocity(new Vector3(
-                dir * cfg.kickBaseSpeed, cfg.kickUpBias, lateral * cfg.kickLateralFactor));
+                strikeDir * speed, cfg.kickUpBias, lateral * cfg.kickLateralFactor));
         }
 
         public RodSnapshot CaptureSnapshot()
@@ -222,6 +252,8 @@ namespace Foosball
             _targetSlideOffset = 0f;
             SlideFraction = 0f;
             _swingState = SwingState.Idle;
+            _cooldownTimer = 0f;
+            CurrentKickDirection = (int)KickDirection.Clockwise;
             SetSwingAngle(0f);
             var p = transform.position;
             p.z = 0f;

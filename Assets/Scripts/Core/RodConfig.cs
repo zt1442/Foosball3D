@@ -16,7 +16,10 @@ namespace Foosball
 
         [Header("Kick")]
         public float swingArcDegrees = 120f; // capped arc — a 360 deg spin is impossible by construction
-        public float swingSeconds = 0.18f;   // forward swing duration
+        public float reverseSwingArcDegrees = 105f; // anti-clockwise/backward swing, also capped
+        public float swingSeconds = 0.18f;   // clockwise/forward swing duration
+        public float reverseSwingSeconds = 0.16f; // anti-clockwise/backward swing duration
         public float resetSeconds = 0.3f;    // return to rest
+        public float kickCooldownSeconds = 0.10f; // extra recovery after reset; mashing is not optimal
     }
 }

@@ -12,20 +12,39 @@ namespace Foosball
     /// NetworkPlayerController just submits RodCommands received from the
     /// wire.
     /// </summary>
+    /// <summary>
+    /// Kick rotation, named from the kicking player's own viewpoint:
+    /// Clockwise is that player's attacking/forward swing (toward the
+    /// opponent goal); AntiClockwise is the reverse/backward swing used
+    /// for traps and backward passes. The values are deliberately signed
+    /// so the same field works for both sides and over a future network
+    /// transport without either side needing a different convention.
+    /// </summary>
+    public enum KickDirection
+    {
+        AntiClockwise = -1,
+        Clockwise = 1,
+    }
+
     [Serializable]
     public struct RodCommand
     {
         public int side;         // 0 = Player1, 1 = Player2
         public float slideFraction; // -1..1 target slide position (fraction of travel), applied to the side's rods
         public bool kick;        // swing the rods now
+        public int kickDirection; // +1 clockwise/forward, -1 anti-clockwise/reverse (see KickDirection)
         public int rodIndex;     // -1 = all rods of the side, otherwise a single rod index (0..7)
         public float timestamp;  // Time.time when issued (for later net ordering)
 
-        public RodCommand(int side, float slideFraction, bool kick, int rodIndex, float timestamp)
+        public RodCommand(int side, float slideFraction, bool kick, int rodIndex, float timestamp,
+            int kickDirection = (int)KickDirection.Clockwise)
         {
             this.side = side;
             this.slideFraction = slideFraction;
             this.kick = kick;
+            this.kickDirection = kickDirection < 0
+                ? (int)KickDirection.AntiClockwise
+                : (int)KickDirection.Clockwise;
             this.rodIndex = rodIndex;
             this.timestamp = timestamp;
         }

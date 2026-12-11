@@ -35,6 +35,6 @@ MonoBehaviour:
   shotClockOtherRod: 15
   defaultTargetScore: 5
   countdownSeconds: 3
-  cameraPosition: {x: 0, y: 9.8, z: 6.8}
-  cameraLookTarget: {x: 0, y: 0, z: -0.3}
+  cameraPosition: {x: 0, y: 10.4, z: 7.3}
+  cameraLookTarget: {x: 0, y: 0, z: -0.2}
   cameraFieldOfView: 50

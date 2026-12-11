@@ -233,7 +233,134 @@ public static class SceneValidator
         var orient = ps.FindProperty("defaultScreenOrientation");
         Check(orient != null && orient.intValue == 3, "ProjectSettings defaultScreenOrientation is LandscapeLeft (3)");
 
+        // ---- Polish round 2: kick buttons + HUD geometry ----
+        var kickNames = new[] { "KickClockwiseButton", "KickAntiClockwiseButton",
+            "P2KickClockwiseButton", "P2KickAntiClockwiseButton" };
+        var kickRects = new System.Collections.Generic.Dictionary<string, Rect>();
+        foreach (var name in kickNames)
+        {
+            var go = FindNamed(name);
+            Check(go != null, "Kick button '" + name + "' exists");
+            if (go == null) continue;
+            var rt = go.GetComponent<RectTransform>();
+            var rect = RefRect(rt);
+            kickRects[name] = rect;
+            Check(rect.width >= 120f && rect.height >= 120f,
+                name + " is thumb-sized (" + rect.width + "x" + rect.height + ")");
+            Check(rect.xMin >= -640f && rect.xMax <= 640f && rect.yMin >= -360f && rect.yMax <= 360f,
+                name + " inside 1280x720 reference bounds");
+            var icon = go.transform.Find("Icon");
+            Check(icon != null && icon.GetComponent<Image>() != null && icon.GetComponent<Image>().sprite != null,
+                name + " has a circular-arrow icon sprite");
+            var label = go.transform.Find("Label");
+            Check(label != null && label.GetComponent<Text>() != null && label.GetComponent<Text>().text.Length > 0,
+                name + " has a text label");
+            Check(go.GetComponent<Button>() != null
+                && PersistentCallCount(go.GetComponent<Button>(), "m_OnClick") >= 1,
+                name + " has a persistent onClick listener");
+        }
+        if (kickRects.Count == 4)
+        {
+            Check(!kickRects["KickClockwiseButton"].Overlaps(kickRects["KickAntiClockwiseButton"]),
+                "P1 kick buttons do not overlap");
+            Check(!kickRects["P2KickClockwiseButton"].Overlaps(kickRects["P2KickAntiClockwiseButton"]),
+                "P2 kick buttons do not overlap");
+            Check(Mathf.Approximately(kickRects["P2KickClockwiseButton"].center.x,
+                    -kickRects["KickClockwiseButton"].center.x)
+                && Mathf.Approximately(kickRects["P2KickAntiClockwiseButton"].center.x,
+                    -kickRects["KickAntiClockwiseButton"].center.x),
+                "P2 kick pair mirrors P1");
+            var pause = FindNamed("PauseButton");
+            var hint = FindNamed("ControlsHintPanel");
+            Check(pause != null && hint != null, "Pause button and controls hint exist");
+            if (pause != null && hint != null)
+            {
+                var pauseRect = RefRect(pause.GetComponent<RectTransform>());
+                var hintRect = RefRect(hint.GetComponent<RectTransform>());
+                foreach (var kv in kickRects)
+                {
+                    Check(!kv.Value.Overlaps(pauseRect), kv.Key + " clear of Pause");
+                    Check(!kv.Value.Overlaps(hintRect), kv.Key + " clear of controls hint");
+                }
+            }
+            var chip1 = FindNamed("ScoreChipP1");
+            var chip2 = FindNamed("ScoreChipP2");
+            var topPanel = FindNamed("TopPanel");
+            Check(chip1 != null && chip2 != null && topPanel != null, "Score chips and top panel exist");
+            if (chip1 != null && chip2 != null && topPanel != null)
+            {
+                Check(!RefRect(chip1.GetComponent<RectTransform>())
+                    .Overlaps(RefRect(topPanel.GetComponent<RectTransform>())), "P1 score chip clear of top panel");
+                Check(!RefRect(chip2.GetComponent<RectTransform>())
+                    .Overlaps(RefRect(topPanel.GetComponent<RectTransform>())), "P2 score chip clear of top panel");
+            }
+        }
+        Check(ui.scoreP1Label != null && ui.scoreP2Label != null && ui.controlsHintText != null,
+            "Score labels and controls hint wired");
+        Check(ui.p1KickControls != null && ui.p2KickControls != null, "Kick control groups wired");
+
+        // ---- Polish round 2: board detailing ----
+        foreach (var name in new[] { "BasePlinth", "ApronNear", "ApronFar", "NamePlate",
+                     "RailCapNear", "RailCapFar", "CushionNear", "AbacusBar" })
+            Check(FindNamed(name) != null, "Board detail '" + name + "' exists");
+        Check(CountNamed("CornerRampCap") >= 4, "Corner ramp caps x4 (is " + CountNamed("CornerRampCap") + ")");
+        Check(CountNamed("CentreCircleSeg") >= 20, "Centre circle segments x20 (is " + CountNamed("CentreCircleSeg") + ")");
+        Check(CountNamed("PenaltyArcSeg") >= 18, "Penalty arc segments x18 (is " + CountNamed("PenaltyArcSeg") + ")");
+        Check(CountNamed("RodBearing") == 16, "Rod bearings x16 (is " + CountNamed("RodBearing") + ")");
+        Check(CountNamed("Leg") == 4, "Table legs x4 (is " + CountNamed("Leg") + ")");
+        Check(CountNamed("AbacusBeadRed") == 5 && CountNamed("AbacusBeadBlue") == 5,
+            "Score abacus beads 5 red + 5 blue");
+        Check(CountNamed("ChestStripe") == 22 && CountNamed("Hair") == 22 && CountNamed("Sole") == 22,
+            "Figure detailing on all 22 figures");
+        Check(CountNamed("GoalAccent") == 2 && CountNamed("TopCover") == 2 && CountNamed("Tray") == 2,
+            "Goal box detailing on both goals");
+        Check(CountNamed("TeamRing") == 8, "Rod team rings x8");
+        // Rod bars at axis height, not pitch level.
+        if (cfg != null)
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (t.name == "Bar")
+                    Check(Mathf.Approximately(t.localPosition.y, cfg.rodAxisHeight),
+                        "Rod bar at axis height " + cfg.rodAxisHeight);
+        // Net material genuinely transparent with the net texture.
+        var netMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/GoalNet.mat");
+        Check(netMat != null && netMat.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")
+            && netMat.renderQueue >= 3000 && netMat.GetTexture("_BaseMap") != null,
+            "GoalNet material transparent + textured");
+        foreach (var tex in new[] { "wood_detail", "pitch_detail", "grip", "net",
+                     "ball_detail", "floor_detail", "kick_clockwise", "kick_anticlockwise" })
+            Check(AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/" + tex + ".png") != null,
+                "Texture " + tex + ".png exists");
+        int rendererCount = Object.FindObjectsByType<MeshRenderer>(
+            FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+        Debug.Log("SceneValidator: scene MeshRenderer count = " + rendererCount);
+        Check(rendererCount <= 450, "MeshRenderer count within mobile budget (" + rendererCount + " <= 450)");
+
+
         Report();
+    }
+
+
+    static GameObject FindNamed(string name)
+    {
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (t.name == name) return t.gameObject;
+        return null;
+    }
+
+    static int CountNamed(string name)
+    {
+        int n = 0;
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (t.name == name) n++;
+        return n;
+    }
+
+    /// <summary>Rect in 1280x720 reference units (origin centre) for HUD geometry checks.</summary>
+    static Rect RefRect(RectTransform rt)
+    {
+        var c = rt.anchoredPosition;
+        var size = rt.sizeDelta;
+        return new Rect(c.x - size.x * 0.5f, c.y - size.y * 0.5f, size.x, size.y);
     }
 
     static int PersistentCallCount(Object obj, string eventProperty)

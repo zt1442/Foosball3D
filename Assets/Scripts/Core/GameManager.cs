@@ -474,7 +474,7 @@ namespace Foosball
                 var rod = _rods[cmd.rodIndex];
                 if (rod == null || rod.OwnerSide != cmd.side) return;
                 rod.ApplySlideFraction(cmd.slideFraction);
-                if (cmd.kick) rod.Kick();
+                if (cmd.kick) rod.Kick(cmd.kickDirection);
             }
             else
             {
@@ -484,7 +484,7 @@ namespace Foosball
                     var rod = _rods[i];
                     if (rod == null || rod.OwnerSide != cmd.side) continue;
                     rod.ApplySlideFraction(cmd.slideFraction);
-                    if (cmd.kick) rod.Kick();
+                    if (cmd.kick) rod.Kick(cmd.kickDirection);
                 }
             }
             if (cmd.kick) GameEvents.RaiseKickPerformed(cmd.side);

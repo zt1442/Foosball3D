@@ -27,6 +27,8 @@ public static class SceneBuilder
     static MatchConfig _matchCfg;
     static Material _woodMat, _pitchMat, _pitchLineMat, _chromeMat, _handleMat;
     static Material _redMat, _blueMat, _ballMat, _netMat, _groundMat, _whiteMat;
+    static Material _woodDarkMat, _woodTrimMat, _skinMat, _hairMat;
+    static Material _trimWhiteMat, _trimDarkMat, _goldTrimMat;
     static Material _burstMat, _trailMat;
     static PhysicsMaterial _ballPhys, _wallPhys, _figurePhys, _pitchPhys;
     static GameObject _tablePrefab, _rodPrefab, _foosmanPrefab, _ballPrefab, _goalBoxPrefab;
@@ -84,6 +86,13 @@ public static class SceneBuilder
         _netMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/GoalNet.mat");
         _groundMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/GroundDark.mat");
         _whiteMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/White.mat");
+        _woodDarkMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/WoodDark.mat");
+        _woodTrimMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/WoodTrim.mat");
+        _skinMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/FigureSkin.mat");
+        _hairMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/FigureHair.mat");
+        _trimWhiteMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/TrimWhite.mat");
+        _trimDarkMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/TrimDark.mat");
+        _goldTrimMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/GoldTrim.mat");
         _burstMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Burst.mat");
         _trailMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Trail.mat");
         if (_tableCfg == null || _ballCfg == null || _tablePrefab == null || _rodPrefab == null
@@ -135,6 +144,54 @@ public static class SceneBuilder
             float v = 0.16f + n * 0.02f;
             return new Color(v * 0.55f, v + 0.06f, v * 0.6f);
         });
+        // Polish round 2 detail textures. Versioned filenames: WritePng
+        // intentionally never overwrites an existing texture asset.
+        WritePng("Assets/Textures/wood_detail.png", 512, 512, (x, y) =>
+        {
+            float plank = Mathf.Floor(y / 86f);
+            float seam = (y % 86) < 3 ? 0.55f : 1f;
+            float streak = Mathf.Sin(y * 0.15f + Mathf.Sin(x * 0.010f + plank * 2.7f) * 1.1f) * 0.5f + 0.5f;
+            float grain = Mathf.Sin(x * 1.7f + y * 0.21f + Mathf.Sin(x * 0.045f) * 2f) * 0.5f + 0.5f;
+            float knot = Mathf.Exp(-((x - 370f) * (x - 370f) + (y - 150f) * (y - 150f)) / 900f) * 0.16f;
+            float v = (0.36f + streak * 0.09f + grain * 0.030f - knot) * seam;
+            return new Color(v, v * 0.58f, v * 0.30f);
+        });
+        WritePng("Assets/Textures/pitch_detail.png", 512, 512, (x, y) =>
+        {
+            float stripe = (Mathf.Floor(x / 64f) % 2f) * 0.035f;
+            float noise = Mathf.Sin(x * 0.83f + y * 0.37f) * Mathf.Sin(x * 0.11f - y * 0.53f) * 0.012f;
+            float wear = Mathf.Exp(-((x - 256f) * (x - 256f) + (y - 256f) * (y - 256f)) / 18000f) * 0.018f;
+            float g = 0.30f + stripe + noise + wear;
+            return new Color(g * 0.34f, g, g * 0.38f);
+        });
+        WritePng("Assets/Textures/grip.png", 128, 128, (x, y) =>
+        {
+            float rib = (x % 16) < 5 ? 0.55f : 1f;
+            float v = 0.16f * rib;
+            return new Color(v, v, v * 1.08f);
+        });
+        WritePng("Assets/Textures/net.png", 128, 128, (x, y) =>
+        {
+            bool thread = (x % 16) < 2 || (y % 16) < 2 || ((x + y) % 32) < 2;
+            return thread ? new Color(1f, 1f, 1f, 0.82f) : new Color(1f, 1f, 1f, 0.05f);
+        });
+        WritePng("Assets/Textures/ball_detail.png", 256, 128, (x, y) =>
+        {
+            float u = x / 256f, v = y / 128f;
+            float d1 = Mathf.Abs(Mathf.Sin(u * Mathf.PI * 5f)) + Mathf.Abs(Mathf.Sin(v * Mathf.PI * 3f));
+            bool panel = d1 < 0.34f;
+            return panel ? new Color(0.08f, 0.09f, 0.12f) : new Color(0.96f, 0.95f, 0.90f);
+        });
+        WritePng("Assets/Textures/floor_detail.png", 512, 512, (x, y) =>
+        {
+            float plank = Mathf.Floor(y / 64f);
+            float seam = (y % 64) < 3 ? 0.72f : 1f;
+            float grain = Mathf.Sin(x * 0.22f + plank * 4.1f) * 0.018f;
+            float v = (0.13f + grain) * seam;
+            return new Color(v, v * 0.82f, v * 0.68f);
+        });
+        WriteKickIcon("Assets/Textures/kick_clockwise.png", true);
+        WriteKickIcon("Assets/Textures/kick_anticlockwise.png", false);
         // Soft round sprite for particles (default particle quad is a hard
         // square — the "large flat shapes" from the M2 playtest).
         WritePng("Assets/Textures/circle.png", 64, 64, (x, y) =>
@@ -160,6 +217,42 @@ public static class SceneBuilder
         Object.DestroyImmediate(tex);
     }
 
+    /// <summary>Circular-arrow kick icon with a clear arrowhead, drawn as a transparent sprite.</summary>
+    static void WriteKickIcon(string path, bool clockwise)
+    {
+        WritePng(path, 160, 160, (x, y) =>
+        {
+            float nx = (x - 79.5f) / 79.5f;
+            float ny = (y - 79.5f) / 79.5f;
+            if (!clockwise) nx = -nx; // mirror the clockwise arrow
+            float r = Mathf.Sqrt(nx * nx + ny * ny);
+            float angle = Mathf.Atan2(ny, nx) * Mathf.Rad2Deg;
+            if (angle < 0f) angle += 360f;
+            // Arc with a gap at upper-right where the arrowhead sits.
+            bool arc = r > 0.55f && r < 0.78f && !(angle > 28f && angle < 82f);
+            // Arrowhead: triangle around angle 55 degrees, pointing in the
+            // clockwise tangent direction (right and slightly down).
+            Vector2 tip = new Vector2(0.86f, 0.34f);
+            Vector2 backA = new Vector2(0.34f, 0.78f);
+            Vector2 backB = new Vector2(0.48f, 0.18f);
+            bool head = PointInTriangle(new Vector2(nx, ny), tip, backA, backB);
+            return arc || head ? Color.white : new Color(1f, 1f, 1f, 0f);
+        });
+    }
+
+    static bool PointInTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+    {
+        float d1 = Sign(p, a, b);
+        float d2 = Sign(p, b, c);
+        float d3 = Sign(p, c, a);
+        bool neg = d1 < 0f || d2 < 0f || d3 < 0f;
+        bool pos = d1 > 0f || d2 > 0f || d3 > 0f;
+        return !(neg && pos);
+    }
+
+    static float Sign(Vector2 p1, Vector2 p2, Vector2 p3)
+        => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+
     // ------------------------------------------------------------------
     // Configs
     // ------------------------------------------------------------------
@@ -169,6 +262,11 @@ public static class SceneBuilder
         _tableCfg = CreateOrLoad<TableConfig>("Assets/ScriptableObjects/TableConfig.asset");
         _ballCfg = CreateOrLoad<BallConfig>("Assets/ScriptableObjects/BallConfig.asset");
         _matchCfg = CreateOrLoad<MatchConfig>("Assets/ScriptableObjects/MatchConfig.asset");
+        // Slightly wider framing than round 1 so the board, score chips and
+        // both kick buttons share the landscape frame without crowding.
+        _tableCfg.cameraPosition = new Vector3(0f, 10.4f, 7.3f);
+        _tableCfg.cameraLookTarget = new Vector3(0f, 0f, -0.2f);
+        _tableCfg.cameraFieldOfView = 50f;
         EditorUtility.SetDirty(_tableCfg);
         EditorUtility.SetDirty(_ballCfg);
         EditorUtility.SetDirty(_matchCfg);
@@ -201,8 +299,11 @@ public static class SceneBuilder
         cfg.travelRange = travel;
         cfg.maxSlideSpeed = slideSpeed;
         cfg.swingArcDegrees = arc;
+        cfg.reverseSwingArcDegrees = 105f;
         cfg.swingSeconds = swing;
+        cfg.reverseSwingSeconds = 0.16f;
         cfg.resetSeconds = reset;
+        cfg.kickCooldownSeconds = 0.10f;
         EditorUtility.SetDirty(cfg);
     }
 
@@ -238,7 +339,7 @@ public static class SceneBuilder
 
     // Idempotent: loading an existing asset and retuning it, so BuildAll can
     // be re-run after the assets exist. Values are always (re)applied.
-    static Material UrpLit(string name, string path, Color color, float smoothness, float metallic, Texture2D tex = null)
+    static Material UrpLit(string name, string path, Color color, float smoothness, float metallic, Texture2D tex = null, Vector2? tiling = null)
     {
         var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (mat == null)
@@ -251,6 +352,7 @@ public static class SceneBuilder
         mat.SetFloat("_Smoothness", smoothness);
         mat.SetFloat("_Metallic", metallic);
         if (tex != null) mat.SetTexture("_BaseMap", tex);
+        if (tiling.HasValue) mat.SetTextureScale("_BaseMap", tiling.Value);
         EditorUtility.SetDirty(mat);
         return mat;
     }
@@ -289,20 +391,40 @@ public static class SceneBuilder
 
     static void BuildMaterials()
     {
-        var woodTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/wood.png");
-        var pitchTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/pitch.png");
+        var woodTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/wood_detail.png");
+        var pitchTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/pitch_detail.png");
+        var gripTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/grip.png");
+        var netTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/net.png");
+        var ballTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/ball_detail.png");
+        var floorTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/floor_detail.png");
         // Matte varnish throughout (smoothness 0.3–0.35, never glossy).
-        _woodMat = UrpLit("WoodCabinet", "Assets/Materials/WoodCabinet.mat", Color.white, 0.35f, 0f, woodTex);
+        _woodMat = UrpLit("WoodCabinet", "Assets/Materials/WoodCabinet.mat", Color.white, 0.35f, 0f, woodTex, new Vector2(2f, 1f));
+        _woodDarkMat = UrpLit("WoodDark", "Assets/Materials/WoodDark.mat", new Color(0.42f, 0.30f, 0.22f), 0.32f, 0f, woodTex, new Vector2(2f, 1f));
+        _woodTrimMat = UrpLit("WoodTrim", "Assets/Materials/WoodTrim.mat", new Color(1.15f, 0.92f, 0.72f), 0.38f, 0f, woodTex, new Vector2(3f, 1f));
         _pitchMat = UrpLit("Pitch", "Assets/Materials/Pitch.mat", Color.white, 0.3f, 0f, pitchTex);
-        _pitchLineMat = UrpLit("PitchLines", "Assets/Materials/PitchLines.mat", Color.white, 0.3f, 0f);
-        _chromeMat = UrpLit("ChromeRod", "Assets/Materials/ChromeRod.mat", new Color(0.75f, 0.76f, 0.80f), 0.45f, 0.9f);
-        _handleMat = UrpLit("Handle", "Assets/Materials/Handle.mat", new Color(0.15f, 0.15f, 0.16f), 0.6f, 0f);
+        _pitchLineMat = UrpLit("PitchLines", "Assets/Materials/PitchLines.mat", new Color(0.96f, 0.97f, 0.92f), 0.3f, 0f);
+        _chromeMat = UrpLit("ChromeRod", "Assets/Materials/ChromeRod.mat", new Color(0.78f, 0.80f, 0.84f), 0.45f, 0.9f);
+        _handleMat = UrpLit("Handle", "Assets/Materials/Handle.mat", Color.white, 0.55f, 0f, gripTex, new Vector2(6f, 1f));
         _redMat = UrpLit("TeamRed", "Assets/Materials/TeamRed.mat", new Color(0.85f, 0.15f, 0.15f), 0.35f, 0.05f);
         _blueMat = UrpLit("TeamBlue", "Assets/Materials/TeamBlue.mat", new Color(0.15f, 0.35f, 0.90f), 0.35f, 0.05f);
-        _ballMat = UrpLit("Ball", "Assets/Materials/Ball.mat", Color.white, 0.25f, 0f);
-        _netMat = UrpLit("GoalNet", "Assets/Materials/GoalNet.mat", new Color(1f, 1f, 1f, 0.35f), 0.4f, 0f);
-        _netMat.SetFloat("_Surface", 1f); // transparent
-        _groundMat = UrpLit("GroundDark", "Assets/Materials/GroundDark.mat", new Color(0.16f, 0.12f, 0.10f), 0.4f, 0f);
+        _skinMat = UrpLit("FigureSkin", "Assets/Materials/FigureSkin.mat", new Color(0.92f, 0.68f, 0.50f), 0.35f, 0f);
+        _hairMat = UrpLit("FigureHair", "Assets/Materials/FigureHair.mat", new Color(0.10f, 0.08f, 0.07f), 0.4f, 0f);
+        _trimWhiteMat = UrpLit("TrimWhite", "Assets/Materials/TrimWhite.mat", new Color(0.96f, 0.96f, 0.94f), 0.35f, 0f);
+        _trimDarkMat = UrpLit("TrimDark", "Assets/Materials/TrimDark.mat", new Color(0.08f, 0.09f, 0.12f), 0.45f, 0f);
+        _goldTrimMat = UrpLit("GoldTrim", "Assets/Materials/GoldTrim.mat", new Color(0.85f, 0.65f, 0.20f), 0.38f, 0.35f);
+        _ballMat = UrpLit("Ball", "Assets/Materials/Ball.mat", Color.white, 0.25f, 0f, ballTex);
+        _netMat = UrpLit("GoalNet", "Assets/Materials/GoalNet.mat", Color.white, 0.4f, 0f, netTex, new Vector2(4f, 3f));
+        // Real URP transparency (setting _Surface alone left the nets as
+        // opaque cream slabs in round 1 screenshots).
+        _netMat.SetFloat("_Surface", 1f);
+        _netMat.SetFloat("_Blend", 0f);
+        _netMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        _netMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        _netMat.SetFloat("_ZWrite", 0f);
+        _netMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        _netMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        EditorUtility.SetDirty(_netMat);
+        _groundMat = UrpLit("GroundDark", "Assets/Materials/GroundDark.mat", new Color(0.62f, 0.62f, 0.66f), 0.4f, 0f, floorTex, new Vector2(5f, 5f));
         _whiteMat = UrpLit("White", "Assets/Materials/White.mat", Color.white, 0.3f, 0f);
         _trailMat = SpriteMat("Trail", "Assets/Materials/Trail.mat", Color.white);
 
@@ -343,11 +465,12 @@ public static class SceneBuilder
     }
 
     /// <summary>1x1 white sprite (Assets/Textures/white.png) for Filled Images — a Filled Image with no sprite renders full whatever fillAmount says.</summary>
-    static Sprite WhiteSprite()
+    static Sprite WhiteSprite() => SpriteAtPath("Assets/Textures/white.png");
+
+    static Sprite SpriteAtPath(string path)
     {
-        const string path = "Assets/Textures/white.png";
         var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-        if (tex == null) { Debug.LogError("Foosball: white.png missing at " + path); return null; }
+        if (tex == null) { Debug.LogError("Foosball: texture missing at " + path); return null; }
         var importer = AssetImporter.GetAtPath(path) as TextureImporter;
         if (importer != null && importer.textureType != TextureImporterType.Sprite)
         {
@@ -356,7 +479,7 @@ public static class SceneBuilder
             importer.SaveAndReimport();
         }
         var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
-        if (sprite == null) Debug.LogError("Foosball: white.png did not import as a Sprite.");
+        if (sprite == null) Debug.LogError("Foosball: " + path + " did not import as a Sprite.");
         return sprite;
     }
 
@@ -385,30 +508,59 @@ public static class SceneBuilder
         col.size = new Vector3(0.28f, 0.62f, 0.22f);
         col.center = new Vector3(0f, -0.31f, 0f);
         col.material = _figurePhys;
-        // Body (visual): box from the rod axis down to the pitch.
-        var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        body.name = "Body";
-        body.transform.SetParent(go.transform);
-        body.transform.localPosition = new Vector3(0f, -0.31f, 0f);
-        body.transform.localScale = new Vector3(0.28f, 0.62f, 0.22f);
-        body.GetComponent<Renderer>().material = _redMat; // per-instance colour set in the scene
-        // Toe: a slightly wider foot at the bottom so the kicking face reads.
-        var toe = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        toe.name = "Toe";
-        toe.transform.SetParent(go.transform);
-        toe.transform.localPosition = new Vector3(0f, -0.58f, 0f);
-        toe.transform.localScale = new Vector3(0.34f, 0.10f, 0.24f);
-        toe.GetComponent<Renderer>().material = _redMat;
-        // Head: a small cap so the figure reads as a player, not a plank.
+        // Detailed figure (polish round 2): team shirt, white chest stripe,
+        // dark shorts, skin head, hair cap, team toe with a white sole.
+        // Only Body/Toe take the per-instance team material in the scene;
+        // the trim materials are shared and stay put.
+        DetailBox(go, "Body", new Vector3(0.28f, 0.58f, 0.22f), new Vector3(0f, -0.34f, 0f), _redMat);
+        DetailBox(go, "ChestStripe", new Vector3(0.30f, 0.10f, 0.24f), new Vector3(0f, -0.31f, 0f), _trimWhiteMat);
+        DetailBox(go, "Shorts", new Vector3(0.30f, 0.16f, 0.24f), new Vector3(0f, -0.52f, 0f), _trimDarkMat);
+        DetailBox(go, "Toe", new Vector3(0.36f, 0.10f, 0.25f), new Vector3(0f, -0.60f, 0f), _redMat);
+        DetailBox(go, "Sole", new Vector3(0.37f, 0.035f, 0.26f), new Vector3(0f, -0.645f, 0f), _trimWhiteMat);
         var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         head.name = "Head";
         head.transform.SetParent(go.transform);
-        head.transform.localPosition = new Vector3(0f, -0.06f, 0f);
-        head.transform.localScale = new Vector3(0.26f, 0.22f, 0.22f);
-        head.GetComponent<Renderer>().material = _redMat;
+        head.transform.localPosition = new Vector3(0f, -0.07f, 0f);
+        head.transform.localScale = new Vector3(0.29f, 0.26f, 0.24f);
+        head.GetComponent<Renderer>().material = _skinMat;
+        Object.DestroyImmediate(head.GetComponent<Collider>());
+        var hair = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        hair.name = "Hair";
+        hair.transform.SetParent(go.transform);
+        hair.transform.localPosition = new Vector3(0f, -0.015f, 0f);
+        hair.transform.localScale = new Vector3(0.27f, 0.13f, 0.23f);
+        hair.GetComponent<Renderer>().material = _hairMat;
+        Object.DestroyImmediate(hair.GetComponent<Collider>());
         go.AddComponent<Foosball.Foosman>();
         _foosmanPrefab = PrefabUtility.SaveAsPrefabAsset(go, "Assets/Prefabs/Gameplay/Foosman.prefab");
         Object.DestroyImmediate(go);
+    }
+
+    /// <summary>Visual-only detail box (no collider) for prefab detailing.</summary>
+    static GameObject DetailBox(GameObject parent, string name, Vector3 size, Vector3 pos, Material mat)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        go.transform.SetParent(parent.transform);
+        go.transform.localPosition = pos;
+        go.transform.localScale = size;
+        go.GetComponent<Renderer>().material = mat;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        return go;
+    }
+
+    /// <summary>Visual-only cylinder along Z (rod handles, collars, rails).</summary>
+    static GameObject DetailCylinderZ(GameObject parent, string name, float radius, float length, Vector3 pos, Material mat)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        go.name = name;
+        go.transform.SetParent(parent.transform);
+        go.transform.localPosition = pos;
+        go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        go.transform.localScale = new Vector3(radius * 2f, length * 0.5f, radius * 2f);
+        go.GetComponent<Renderer>().material = mat;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        return go;
     }
 
     static void BuildRodPrefab()
@@ -424,28 +576,28 @@ public static class SceneBuilder
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         var rod = go.AddComponent<Foosball.RodController>();
 
-        // Steel bar along Z (cylinder primitive is Y-aligned: rotate 90 deg about X).
-        var bar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        bar.name = "Bar";
-        bar.transform.SetParent(go.transform);
-        bar.transform.localPosition = Vector3.zero;
-        bar.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        bar.transform.localScale = new Vector3(0.16f, 4.3f, 0.16f); // radius 0.08, length 8.6
-        bar.GetComponent<Renderer>().material = _chromeMat;
-        Object.DestroyImmediate(bar.GetComponent<Collider>());
+        // Steel bar along Z at the rod-axis height (round 1 drew it at
+        // pitch level, through the figures' feet).
+        float axisY = _tableCfg.rodAxisHeight;
+        DetailCylinderZ(go, "Bar", 0.075f, 8.9f, new Vector3(0f, axisY, 0f), _chromeMat);
 
-        // Rubber handles outside the walls (z = +/-4.05).
-        foreach (float hz in new[] { -4.05f, 4.05f })
+        // Ribbed rubber handles outside the walls, with end caps, bumper
+        // collars and a team-colour ring on the near handle.
+        foreach (float hz in new[] { -4.18f, 4.18f })
         {
-            var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            handle.name = hz < 0 ? "HandleNear" : "HandleFar";
-            handle.transform.SetParent(go.transform);
-            handle.transform.localPosition = new Vector3(0f, 0.62f, hz);
-            handle.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            handle.transform.localScale = new Vector3(0.24f, 0.28f, 0.24f); // radius 0.12, length 0.56
-            handle.GetComponent<Renderer>().material = _handleMat;
-            Object.DestroyImmediate(handle.GetComponent<Collider>());
+            DetailCylinderZ(go, hz < 0 ? "HandleFar" : "HandleNear",
+                0.13f, 0.72f, new Vector3(0f, axisY, hz), _handleMat);
+            var cap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            cap.name = hz < 0 ? "EndCapFar" : "EndCapNear";
+            cap.transform.SetParent(go.transform);
+            cap.transform.localPosition = new Vector3(0f, axisY, hz + Mathf.Sign(hz) * 0.38f);
+            cap.transform.localScale = new Vector3(0.27f, 0.27f, 0.18f);
+            cap.GetComponent<Renderer>().material = _trimDarkMat;
+            Object.DestroyImmediate(cap.GetComponent<Collider>());
+            DetailCylinderZ(go, hz < 0 ? "BumperFar" : "BumperNear",
+                0.16f, 0.14f, new Vector3(0f, axisY, hz - Mathf.Sign(hz) * 0.44f), _trimDarkMat);
         }
+        DetailCylinderZ(go, "TeamRing", 0.165f, 0.12f, new Vector3(0f, axisY, 3.88f), _redMat);
 
         // Swing pivot at the rod axis height; figures hang from it.
         var pivot = new GameObject("SwingPivot");
@@ -508,6 +660,21 @@ public static class SceneBuilder
         Box(go, "NetSideLeft", new Vector3(depth, _tableCfg.goalHeight, 0.04f), new Vector3(depth / 2f, _tableCfg.goalHeight / 2f, -halfGoal), _netMat, _wallPhys);
         Box(go, "NetSideRight", new Vector3(depth, _tableCfg.goalHeight, 0.04f), new Vector3(depth / 2f, _tableCfg.goalHeight / 2f, halfGoal), _netMat, _wallPhys);
         Box(go, "NetTop", new Vector3(depth, 0.04f, _tableCfg.goalWidth), new Vector3(depth / 2f, _tableCfg.goalHeight, 0f), _netMat, _wallPhys);
+        // Detailing (polish round 2): collection tray, back cushion, wood
+        // top cover, side cheeks and a team accent strip on the crossbar
+        // (coloured per instance in the scene).
+        DetailBox(go, "Tray", new Vector3(depth + 0.30f, 0.06f, _tableCfg.goalWidth + 0.55f),
+            new Vector3(depth / 2f, -0.03f, 0f), _woodDarkMat);
+        DetailBox(go, "BackCushion", new Vector3(0.07f, _tableCfg.goalHeight * 0.82f, _tableCfg.goalWidth * 0.92f),
+            new Vector3(depth - 0.05f, _tableCfg.goalHeight * 0.44f, 0f), _trimDarkMat);
+        DetailBox(go, "TopCover", new Vector3(depth + 0.24f, 0.10f, _tableCfg.goalWidth + 0.42f),
+            new Vector3(depth / 2f, _tableCfg.goalHeight + 0.10f, 0f), _woodMat);
+        DetailBox(go, "CheekLeft", new Vector3(depth + 0.18f, _tableCfg.goalHeight + 0.16f, 0.10f),
+            new Vector3(depth / 2f, _tableCfg.goalHeight * 0.48f, -halfGoal - 0.10f), _woodMat);
+        DetailBox(go, "CheekRight", new Vector3(depth + 0.18f, _tableCfg.goalHeight + 0.16f, 0.10f),
+            new Vector3(depth / 2f, _tableCfg.goalHeight * 0.48f, halfGoal + 0.10f), _woodMat);
+        DetailBox(go, "GoalAccent", new Vector3(0.05f, 0.13f, _tableCfg.goalWidth),
+            new Vector3(-0.07f, _tableCfg.goalHeight, 0f), _goldTrimMat);
         // Trigger volume inside the box.
         var triggerGo = new GameObject("GoalTrigger");
         triggerGo.transform.SetParent(go.transform);
@@ -576,10 +743,38 @@ public static class SceneBuilder
         float L = cfg.playfieldLength, W = cfg.playfieldWidth;
         var root = new GameObject("Table");
 
-        // Pitch slab (top face at Y = 0).
+        // Pitch slab (top face at Y = 0) with mowing stripes.
         Box(root, "Pitch", new Vector3(L, 0.06f, W), new Vector3(0f, -0.03f, 0f), _pitchMat, _pitchPhys);
         // Cabinet below the pitch.
         Box(root, "Cabinet", new Vector3(L + 0.6f, 0.9f, W + 0.6f), new Vector3(0f, -0.51f, 0f), _woodMat, null);
+
+        // Cabinet detailing (polish round 2): plinth, aprons with gold
+        // trim, legs with feet, and a centre name plate on the near apron.
+        DetailBox(root, "BasePlinth", new Vector3(L + 1.0f, 0.28f, W + 1.0f), new Vector3(0f, -1.02f, 0f), _woodDarkMat);
+        foreach (float zs in new[] { -1f, 1f })
+        {
+            DetailBox(root, zs > 0 ? "ApronNear" : "ApronFar",
+                new Vector3(L + 0.8f, 0.55f, 0.18f), new Vector3(0f, -0.55f, zs * (W / 2f + 0.36f)), _woodMat);
+            DetailBox(root, zs > 0 ? "ApronTrimNear" : "ApronTrimFar",
+                new Vector3(L + 0.84f, 0.07f, 0.05f), new Vector3(0f, -0.28f, zs * (W / 2f + 0.47f)), _goldTrimMat);
+        }
+        foreach (float xs in new[] { -1f, 1f })
+        {
+            DetailBox(root, xs > 0 ? "ApronRight" : "ApronLeft",
+                new Vector3(0.18f, 0.55f, W + 0.8f), new Vector3(xs * (L / 2f + 0.36f), -0.55f, 0f), _woodMat);
+            DetailBox(root, xs > 0 ? "ApronTrimRight" : "ApronTrimLeft",
+                new Vector3(0.05f, 0.07f, W + 0.84f), new Vector3(xs * (L / 2f + 0.47f), -0.28f, 0f), _goldTrimMat);
+        }
+        DetailBox(root, "NamePlate", new Vector3(2.3f, 0.30f, 0.05f), new Vector3(0f, -0.58f, W / 2f + 0.48f), _goldTrimMat);
+        DetailBox(root, "NamePlateInset", new Vector3(2.05f, 0.19f, 0.03f), new Vector3(0f, -0.58f, W / 2f + 0.51f), _trimDarkMat);
+        foreach (float xs in new[] { -1f, 1f })
+            foreach (float zs in new[] { -1f, 1f })
+            {
+                DetailBox(root, "Leg", new Vector3(0.55f, 0.85f, 0.55f),
+                    new Vector3(xs * (L / 2f - 0.45f), -1.38f, zs * (W / 2f - 0.35f)), _woodDarkMat);
+                DetailBox(root, "Foot", new Vector3(0.78f, 0.12f, 0.78f),
+                    new Vector3(xs * (L / 2f - 0.45f), -1.84f, zs * (W / 2f - 0.35f)), _trimDarkMat);
+            }
 
         // Walls: long walls full length; end walls split around the goal mouth.
         float wh = cfg.wallHeight, wt = cfg.wallThickness;
@@ -594,33 +789,107 @@ public static class SceneBuilder
             Box(root, xs < 0 ? "WallLeftSouth" : "WallRightSouth", new Vector3(wt, wh, segLen), new Vector3(xs * (L / 2f + wt / 2f), wh / 2f, -segZ), _woodMat, _wallPhys);
         }
 
-        // Corner ramps: diagonal blocks that keep the ball in play.
+        // Rail caps, inner cushion strips and corner caps.
+        foreach (float zs in new[] { -1f, 1f })
+        {
+            DetailBox(root, zs > 0 ? "RailCapNear" : "RailCapFar",
+                new Vector3(L + 0.9f, 0.12f, 0.50f), new Vector3(0f, wh + 0.06f, zs * (W / 2f + wt / 2f)), _woodTrimMat);
+            DetailBox(root, zs > 0 ? "CushionNear" : "CushionFar",
+                new Vector3(L, 0.10f, 0.10f), new Vector3(0f, wh - 0.07f, zs * (W / 2f - 0.02f)), _trimDarkMat);
+        }
+        foreach (float xs in new[] { -1f, 1f })
+            foreach (float zs in new[] { -1f, 1f })
+            {
+                DetailBox(root, "EndRailCap", new Vector3(0.50f, 0.12f, segLen),
+                    new Vector3(xs * (L / 2f + wt / 2f), wh + 0.06f, zs * segZ), _woodTrimMat);
+                var cap = DetailBox(root, "CornerCap", new Vector3(0.78f, 0.16f, 0.78f),
+                    new Vector3(xs * (L / 2f + wt / 2f), wh + 0.10f, zs * (W / 2f + wt / 2f)), _woodDarkMat);
+                cap.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            }
+
+        // Rod bearing blocks where the rods pass through the long walls.
+        for (int i = 0; i < 8; i++)
+            foreach (float zs in new[] { -1f, 1f })
+                DetailCylinderZ(root, "RodBearing", 0.17f, 0.42f,
+                    new Vector3(-5.25f + i * 1.5f, cfg.rodAxisHeight, zs * (W / 2f + wt / 2f)), _trimDarkMat);
+
+        // Score abacus on the far rail: five red beads, five blue beads.
+        DetailBox(root, "AbacusBar", new Vector3(4.6f, 0.05f, 0.05f),
+            new Vector3(0f, wh + 0.24f, -W / 2f - wt / 2f), _chromeMat);
+        for (int i = 0; i < 5; i++)
+        {
+            foreach (float xs in new[] { -1f, 1f })
+            {
+                var bead = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                bead.name = xs < 0 ? "AbacusBeadRed" : "AbacusBeadBlue";
+                bead.transform.SetParent(root.transform);
+                bead.transform.localPosition = new Vector3(
+                    xs * (0.55f + i * 0.42f), wh + 0.24f, -W / 2f - wt / 2f);
+                bead.transform.localScale = new Vector3(0.24f, 0.24f, 0.24f);
+                bead.GetComponent<Renderer>().material = xs < 0 ? _redMat : _blueMat;
+                Object.DestroyImmediate(bead.GetComponent<Collider>());
+            }
+        }
+
+        // Corner ramps: diagonal blocks that keep the ball in play, with a
+        // dark cap and gold stripe so they read as fitted corner pieces.
         foreach (float xs in new[] { -1f, 1f })
             foreach (float zs in new[] { -1f, 1f })
             {
                 var ramp = Box(root, "CornerRamp", new Vector3(0.9f, 0.5f, 0.9f),
-                    new Vector3(xs * (L / 2f - 0.35f), 0.25f, zs * (W / 2f - 0.35f)), _woodMat, _wallPhys);
+                    new Vector3(xs * (L / 2f - 0.35f), 0.25f, zs * (W / 2f - 0.35f)), _woodDarkMat, _wallPhys);
                 ramp.transform.localRotation = Quaternion.Euler(0f, 45f * xs * zs, 0f);
+                var rampCap = DetailBox(root, "CornerRampCap", new Vector3(0.95f, 0.08f, 0.60f),
+                    new Vector3(xs * (L / 2f - 0.35f), 0.53f, zs * (W / 2f - 0.35f)), _woodTrimMat);
+                rampCap.transform.localRotation = Quaternion.Euler(0f, 45f * xs * zs, 0f);
             }
 
-        // Pitch lines (thin white boxes just above the pitch, y = 0.005).
+        // Pitch markings (thin white boxes just above the pitch, y = 0.005).
         float ly = 0.005f;
-        Box(root, "LineCentre", new Vector3(0.08f, 0.01f, W), new Vector3(0f, ly, 0f), _pitchLineMat, null);
-        // Centre spot.
+        // Boundary inset.
+        foreach (float zs in new[] { -1f, 1f })
+            DetailBox(root, "LineBoundarySide", new Vector3(L - 0.36f, 0.012f, 0.07f),
+                new Vector3(0f, ly, zs * (W / 2f - 0.18f)), _pitchLineMat);
+        foreach (float xs in new[] { -1f, 1f })
+            DetailBox(root, "LineBoundaryEnd", new Vector3(0.07f, 0.012f, W - 0.36f),
+                new Vector3(xs * (L / 2f - 0.18f), ly, 0f), _pitchLineMat);
+        DetailBox(root, "LineCentre", new Vector3(0.08f, 0.012f, W - 0.36f), new Vector3(0f, ly, 0f), _pitchLineMat);
+        // Centre circle (segmented ring) + spot.
+        for (int i = 0; i < 20; i++)
+        {
+            float a = i / 20f * Mathf.PI * 2f;
+            var seg = DetailBox(root, "CentreCircleSeg", new Vector3(0.34f, 0.012f, 0.07f),
+                new Vector3(Mathf.Cos(a) * 1.05f, ly, Mathf.Sin(a) * 1.05f), _pitchLineMat);
+            seg.transform.localRotation = Quaternion.Euler(0f, -(a * Mathf.Rad2Deg + 90f), 0f);
+        }
         var spot = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         spot.name = "CentreSpot";
         spot.transform.SetParent(root.transform);
         spot.transform.localPosition = new Vector3(0f, ly, 0f);
-        spot.transform.localScale = new Vector3(0.9f, 0.01f, 0.9f);
+        spot.transform.localScale = new Vector3(0.22f, 0.012f, 0.22f);
         spot.GetComponent<Renderer>().material = _pitchLineMat;
         Object.DestroyImmediate(spot.GetComponent<Collider>());
-        // Goal-area boxes (1.2 deep, 3.0 wide) at each end.
+        // Goal-area boxes, penalty arcs and spots at each end.
         foreach (float xs in new[] { -1f, 1f })
         {
             float gx = xs * (L / 2f - 0.6f);
-            Box(root, "GoalAreaTop", new Vector3(1.2f, 0.01f, 0.08f), new Vector3(gx, ly, 1.5f), _pitchLineMat, null);
-            Box(root, "GoalAreaBottom", new Vector3(1.2f, 0.01f, 0.08f), new Vector3(gx, ly, -1.5f), _pitchLineMat, null);
-            Box(root, "GoalAreaInner", new Vector3(0.08f, 0.01f, 3.0f), new Vector3(xs * (L / 2f - 1.2f), ly, 0f), _pitchLineMat, null);
+            DetailBox(root, "GoalAreaTop", new Vector3(1.2f, 0.012f, 0.08f), new Vector3(gx, ly, 1.5f), _pitchLineMat);
+            DetailBox(root, "GoalAreaBottom", new Vector3(1.2f, 0.012f, 0.08f), new Vector3(gx, ly, -1.5f), _pitchLineMat);
+            DetailBox(root, "GoalAreaInner", new Vector3(0.08f, 0.012f, 3.0f), new Vector3(xs * (L / 2f - 1.2f), ly, 0f), _pitchLineMat);
+            for (int i = 0; i < 9; i++)
+            {
+                float a = Mathf.Lerp(-1.15f, 1.15f, i / 8f);
+                var seg = DetailBox(root, "PenaltyArcSeg", new Vector3(0.34f, 0.012f, 0.07f),
+                    new Vector3(xs * (L / 2f - Mathf.Cos(a) * 1.75f), ly, Mathf.Sin(a) * 1.75f), _pitchLineMat);
+                seg.transform.localRotation = Quaternion.Euler(0f, xs * a * Mathf.Rad2Deg - 90f, 0f);
+            }
+            var pSpot = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pSpot.name = "PenaltySpot";
+            pSpot.transform.SetParent(root.transform);
+            pSpot.transform.localPosition = new Vector3(xs * (L / 2f - 1.75f), ly, 0f);
+            pSpot.transform.localScale = new Vector3(0.18f, 0.012f, 0.18f);
+            pSpot.GetComponent<Renderer>().material = _pitchLineMat;
+            Object.DestroyImmediate(pSpot.GetComponent<Collider>());
         }
 
         _tablePrefab = PrefabUtility.SaveAsPrefabAsset(root, "Assets/Prefabs/Gameplay/Table.prefab");
@@ -670,19 +939,40 @@ public static class SceneBuilder
         var rig = cam.gameObject.AddComponent<Foosball.CameraRig>();
 
         var light = Object.FindFirstObjectByType<Light>();
+        light.name = "KeyLight";
         light.transform.rotation = Quaternion.Euler(55f, -25f, 0f);
         light.color = new Color(1f, 0.92f, 0.80f);
-        light.intensity = 1.15f;
+        light.intensity = 1.25f;
         light.shadows = LightShadows.Soft;
-        light.shadowStrength = 0.8f;
-        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-        RenderSettings.ambientLight = new Color(0.45f, 0.42f, 0.38f);
+        light.shadowStrength = 0.75f;
+        // Cool fill from the opposite side (no shadows) + warm overhead
+        // point so figures and chrome read against the pitch.
+        var fillGo = new GameObject("FillLight");
+        var fill = fillGo.AddComponent<Light>();
+        fill.type = LightType.Directional;
+        fill.transform.rotation = Quaternion.Euler(40f, 140f, 0f);
+        fill.color = new Color(0.75f, 0.85f, 1f);
+        fill.intensity = 0.35f;
+        fill.shadows = LightShadows.None;
+        var overheadGo = new GameObject("OverheadLight");
+        overheadGo.transform.position = new Vector3(0f, 6.5f, 0f);
+        var overhead = overheadGo.AddComponent<Light>();
+        overhead.type = LightType.Point;
+        overhead.color = new Color(1f, 0.88f, 0.72f);
+        overhead.intensity = 18f;
+        overhead.range = 16f;
+        overhead.shadows = LightShadows.None;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.52f, 0.50f, 0.46f);
+        RenderSettings.ambientEquatorColor = new Color(0.40f, 0.36f, 0.30f);
+        RenderSettings.ambientGroundColor = new Color(0.20f, 0.16f, 0.12f);
+        RenderSettings.fog = false;
 
-        // Ground (dark, large enough to fill the frame around the table).
+        // Ground (dark plank floor under the table legs).
         var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
         ground.name = "Ground";
-        ground.transform.position = new Vector3(0f, -0.95f, 0f);
-        ground.transform.localScale = new Vector3(6f, 1f, 6f);
+        ground.transform.position = new Vector3(0f, -1.90f, 0f);
+        ground.transform.localScale = new Vector3(7f, 1f, 7f);
         ground.GetComponent<Renderer>().material = _groundMat;
         Object.DestroyImmediate(ground.GetComponent<Collider>());
 
@@ -715,12 +1005,16 @@ public static class SceneBuilder
                 figGo.transform.localPosition = new Vector3(0f, 0f, (j - (count - 1) / 2f) * _tableCfg.figureSpacing);
                 figGo.transform.localRotation = Quaternion.identity;
                 foreach (var rend in figGo.GetComponentsInChildren<MeshRenderer>())
-                    rend.sharedMaterial = teamMat;
+                    if (rend.gameObject.name == "Body" || rend.gameObject.name == "Toe")
+                        rend.sharedMaterial = teamMat;
                 var foosman = figGo.GetComponent<Foosball.Foosman>();
                 foosman.rod = rod;
                 foosman.figureIndex = j;
                 rod.figures[j] = figGo.transform;
             }
+            var teamRing = rodGo.transform.Find("TeamRing");
+            if (teamRing != null)
+                teamRing.GetComponent<MeshRenderer>().sharedMaterial = teamMat;
             rods[i] = rod;
         }
 
@@ -738,6 +1032,8 @@ public static class SceneBuilder
         var trigPlus = goalPlus.GetComponentInChildren<Foosball.GoalTrigger>();
         trigPlus.scoredUponSide = 1;
         goals[1] = trigPlus;
+        var accentPlus = goalPlus.transform.Find("GoalAccent");
+        if (accentPlus != null) accentPlus.GetComponent<MeshRenderer>().sharedMaterial = _blueMat;
         var goalMinus = (GameObject)PrefabUtility.InstantiatePrefab(_goalBoxPrefab);
         goalMinus.name = "GoalBox_P1";
         goalMinus.transform.position = new Vector3(-6f, 0f, 0f);
@@ -745,6 +1041,8 @@ public static class SceneBuilder
         var trigMinus = goalMinus.GetComponentInChildren<Foosball.GoalTrigger>();
         trigMinus.scoredUponSide = 0;
         goals[0] = trigMinus;
+        var accentMinus = goalMinus.transform.Find("GoalAccent");
+        if (accentMinus != null) accentMinus.GetComponent<MeshRenderer>().sharedMaterial = _redMat;
 
         // Managers.
         var gmGo = new GameObject("GameManager");
@@ -885,7 +1183,8 @@ public static class SceneBuilder
         // ---- Menu ----
         var menu = MakePanel(canvasGo, "MenuPanel", new Color(0.05f, 0.06f, 0.09f, 0.88f));
         MakeText(menu, "Title", "FOOSBALL 3D", 72, new Vector2(0f, 238f), new Vector2(900f, 100f), Gold, true, TextAnchor.MiddleCenter);
-        MakeText(menu, "Subtitle", "Table football — slide, kick, first to 5 wins", 26, new Vector2(0f, 168f), new Vector2(900f, 40f), Color.white, false, TextAnchor.MiddleCenter);
+        MakeDecorImage(menu, "TitleAccent", new Vector2(0f, 196f), new Vector2(420f, 5f), Gold);
+        MakeText(menu, "Subtitle", "Table football — drag, two-way kick, first to 5 wins", 26, new Vector2(0f, 168f), new Vector2(900f, 40f), Color.white, false, TextAnchor.MiddleCenter);
         MakeButton(menu, "PlayVsAIButton", "PLAY VS AI", 30, new Vector2(0f, 88f), new Vector2(340f, 66f), Gold,
             _ui.OnPlayVsAIButton);
         MakeButton(menu, "TwoPlayersButton", "2 PLAYERS", 30, new Vector2(0f, 8f), new Vector2(340f, 66f), ButtonDark,
@@ -930,37 +1229,55 @@ public static class SceneBuilder
         var howTo = MakePanel(canvasGo, "HowToPanel", new Color(0.05f, 0.06f, 0.09f, 0.95f));
         MakeText(howTo, "Title", "HOW TO PLAY", 44, new Vector2(0f, 220f), new Vector2(700f, 60f), Gold, true, TextAnchor.MiddleCenter);
         MakeText(howTo, "Body",
-            "DRAG on your half to slide all your rods together.\n" +
-            "TAP, SPACE or F to kick — the figures swing a short arc (no spinning).\n" +
-            "Keys 1-4 select a single rod (goalie / defence / midfield / attack).\n" +
-            "W/S or Up/Down slides with the keyboard.\n\n" +
+            "DRAG UP/DOWN on the table to slide your rods (finger or mouse).\n" +
+            "GOLD button / RIGHT arrow: CLOCKWISE kick — forward, toward goal.\n" +
+            "TEAL button / LEFT arrow: ANTI-CLOCKWISE kick — backward pass/trap.\n" +
+            "PC P1: Up/Down or W/S slide, Space/F also clockwise, keys 1-4 rod.\n" +
+            "PC P2 (2 players): I/K slide, L clockwise, J anti-clockwise, 7-0 rod.\n" +
+            "Touch 2P: P2 drags/buttons on the left, P1 on the right.\n\n" +
             "First to 5 goals wins (or 10 / best of 3 — see Settings).\n" +
             "Serve from the middle figure of your 5-rod. The ball must touch\n" +
-            "two figures before a goal counts. Shot clock: 10s on the 5-rod,\n" +
-            "15s on other rods — expiry gives the ball to the opponent.",
-            22, new Vector2(0f, -20f), new Vector2(1000f, 380f), Color.white, false, TextAnchor.MiddleCenter);
+            "two figures before a goal counts. Shot clock expiry gives the\n" +
+            "ball to the opponent. No spinning: both swings are capped.",
+            21, new Vector2(0f, -24f), new Vector2(1080f, 400f), Color.white, false, TextAnchor.MiddleCenter);
         MakeButton(howTo, "CloseButton", "GOT IT", 26, new Vector2(0f, -270f), new Vector2(240f, 60f), Gold,
             _ui.OnHowToCloseButton);
         _ui.howToPanel = howTo;
         howTo.SetActive(false);
 
-        // ---- HUD ----
+        // ---- HUD (polish round 2) ----
+        // Score chips at the top corners, target + shot clock in a centred
+        // panel, pause + drag hint bottom-centre, and two thumb-sized kick
+        // buttons per player in the bottom corners. All decorative images
+        // and texts are raycast-transparent so table drags pass through;
+        // only real buttons capture touches.
         var hud = new GameObject("HUDPanel");
         hud.transform.SetParent(canvasGo.transform, false);
         hud.AddComponent<RectTransform>();
         Stretch(hud.GetComponent<RectTransform>());
         _ui.hudPanel = hud;
-        _ui.scoreP1Text = MakeText(hud, "ScoreP1", "0", 48, new Vector2(-540f, 300f), new Vector2(120f, 70f), Red, true, TextAnchor.MiddleCenter).GetComponent<Text>();
-        _ui.scoreP2Text = MakeText(hud, "ScoreP2", "0", 48, new Vector2(540f, 300f), new Vector2(120f, 70f), Blue, true, TextAnchor.MiddleCenter).GetComponent<Text>();
-        _ui.targetText = MakeText(hud, "Target", "First to 5", 22, new Vector2(0f, 322f), new Vector2(420f, 34f), Color.white, true, TextAnchor.MiddleCenter).GetComponent<Text>();
-        // Shot clock: bar centred, seconds label clear of the bar's right
-        // end (bar spans x -110..110; label starts at x 120 — no overlap).
+
+        var hudPanelColor = new Color(0.05f, 0.06f, 0.09f, 0.78f);
+        MakeDecorImage(hud, "TopPanel", new Vector2(0f, 302f), new Vector2(620f, 96f), hudPanelColor);
+        MakeDecorImage(hud, "TopPanelAccent", new Vector2(0f, 252f), new Vector2(620f, 4f), Gold);
+        MakeDecorImage(hud, "ScoreChipP1", new Vector2(-505f, 302f), new Vector2(210f, 84f), hudPanelColor);
+        MakeDecorImage(hud, "ScoreChipP1Accent", new Vector2(-604f, 302f), new Vector2(12f, 84f), Red);
+        MakeDecorImage(hud, "ScoreChipP2", new Vector2(505f, 302f), new Vector2(210f, 84f), hudPanelColor);
+        MakeDecorImage(hud, "ScoreChipP2Accent", new Vector2(604f, 302f), new Vector2(12f, 84f), Blue);
+        _ui.scoreP1Label = MakeText(hud, "ScoreP1Label", "RED  \u2022  YOU", 18, new Vector2(-505f, 328f), new Vector2(190f, 28f), new Color(1f, 0.72f, 0.68f), true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        _ui.scoreP2Label = MakeText(hud, "ScoreP2Label", "BLUE  \u2022  CPU", 18, new Vector2(505f, 328f), new Vector2(190f, 28f), new Color(0.68f, 0.80f, 1f), true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        _ui.scoreP1Text = MakeText(hud, "ScoreP1", "0", 46, new Vector2(-505f, 290f), new Vector2(190f, 52f), Color.white, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        _ui.scoreP2Text = MakeText(hud, "ScoreP2", "0", 46, new Vector2(505f, 290f), new Vector2(190f, 52f), Color.white, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        _ui.targetText = MakeText(hud, "Target", "First to 5", 23, new Vector2(0f, 330f), new Vector2(520f, 34f), Color.white, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+
+        // Shot clock: bar centred in the top panel, seconds label clear of
+        // the bar's right end (bar spans x -110..110; label starts x 120).
         var clockGroup = new GameObject("ShotClockGroup");
         clockGroup.transform.SetParent(hud.transform, false);
         clockGroup.AddComponent<RectTransform>();
         Stretch(clockGroup.GetComponent<RectTransform>());
         _ui.shotClockGroup = clockGroup;
-        MakeImage(clockGroup, "ShotClockBg", new Vector2(0f, 282f), new Vector2(224f, 20f), new Color(0f, 0f, 0f, 0.6f));
+        MakeDecorImage(clockGroup, "ShotClockBg", new Vector2(0f, 296f), new Vector2(224f, 20f), new Color(0f, 0f, 0f, 0.65f));
         var barGo = new GameObject("ShotClockBar");
         barGo.transform.SetParent(clockGroup.transform, false);
         var barImg = barGo.AddComponent<Image>();
@@ -969,18 +1286,49 @@ public static class SceneBuilder
         barImg.fillMethod = Image.FillMethod.Horizontal;
         barImg.fillAmount = 1f;
         barImg.color = new Color(1f, 0.85f, 0.25f);
+        barImg.raycastTarget = false;
         var barRt = barGo.GetComponent<RectTransform>();
         barRt.anchorMin = barRt.anchorMax = new Vector2(0.5f, 0.5f);
-        barRt.anchoredPosition = new Vector2(0f, 282f);
+        barRt.anchoredPosition = new Vector2(0f, 296f);
         barRt.sizeDelta = new Vector2(216f, 14f);
         _ui.shotClockBar = barImg;
-        _ui.shotClockText = MakeText(clockGroup, "ShotClockText", "", 19, new Vector2(155f, 282f), new Vector2(70f, 30f), Color.white, true, TextAnchor.MiddleLeft).GetComponent<Text>();
-        _ui.seriesText = MakeText(hud, "Series", "", 21, new Vector2(0f, 248f), new Vector2(320f, 32f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        _ui.shotClockText = MakeText(clockGroup, "ShotClockText", "", 19, new Vector2(155f, 296f), new Vector2(70f, 30f), Color.white, true, TextAnchor.MiddleLeft).GetComponent<Text>();
+        _ui.seriesText = MakeText(hud, "Series", "", 20, new Vector2(0f, 266f), new Vector2(420f, 30f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
         _ui.seriesText.gameObject.SetActive(false);
-        MakeButton(hud, "PauseButton", "II", 28, new Vector2(590f, 300f), new Vector2(64f, 64f), ButtonDark,
+
+        // Drag hint + pause, bottom-centre between the kick pairs.
+        MakeDecorImage(hud, "ControlsHintPanel", new Vector2(0f, -252f), new Vector2(640f, 38f),
+            new Color(0.05f, 0.06f, 0.09f, 0.62f));
+        _ui.controlsHintText = MakeText(hud, "ControlsHint",
+            "Drag up/down: rods  \u2022  gold = forward  \u2022  teal = backward",
+            19, new Vector2(0f, -252f), new Vector2(640f, 34f), Color.white, true, TextAnchor.MiddleCenter).GetComponent<Text>();
+        MakeButton(hud, "PauseButton", "II  PAUSE", 22, new Vector2(0f, -302f), new Vector2(132f, 56f), ButtonDark,
             _ui.OnPauseButton);
-        MakeButton(hud, "KickButton", "KICK", 28, new Vector2(520f, -260f), new Vector2(150f, 150f), Gold,
-            _ui.OnKickButton);
+
+        // Two-direction kick buttons. Clockwise (gold, forward) sits at the
+        // outer corner for each player; anti-clockwise (teal, backward)
+        // toward the centre. P2's pair is mirrored and shown only in 2P.
+        var p1Kicks = new GameObject("P1KickControls");
+        p1Kicks.transform.SetParent(hud.transform, false);
+        p1Kicks.AddComponent<RectTransform>();
+        Stretch(p1Kicks.GetComponent<RectTransform>());
+        _ui.p1KickControls = p1Kicks;
+        MakeKickButton(p1Kicks, "KickAntiClockwiseButton", "ANTI", true,
+            new Vector2(405f, -255f), Red, _ui.OnKickAntiClockwiseButton);
+        MakeKickButton(p1Kicks, "KickClockwiseButton", "CLOCK", false,
+            new Vector2(545f, -255f), Red, _ui.OnKickClockwiseButton);
+
+        var p2Kicks = new GameObject("P2KickControls");
+        p2Kicks.transform.SetParent(hud.transform, false);
+        p2Kicks.AddComponent<RectTransform>();
+        Stretch(p2Kicks.GetComponent<RectTransform>());
+        _ui.p2KickControls = p2Kicks;
+        MakeKickButton(p2Kicks, "P2KickClockwiseButton", "CLOCK", false,
+            new Vector2(-545f, -255f), Blue, _ui.OnP2KickClockwiseButton);
+        MakeKickButton(p2Kicks, "P2KickAntiClockwiseButton", "ANTI", true,
+            new Vector2(-405f, -255f), Blue, _ui.OnP2KickAntiClockwiseButton);
+        p2Kicks.SetActive(false);
+
         _ui.countdownText = MakeText(hud, "Countdown", "", 96, new Vector2(0f, 40f), new Vector2(400f, 140f), Gold, true, TextAnchor.MiddleCenter).GetComponent<Text>();
         _ui.countdownText.gameObject.SetActive(false);
 
@@ -1207,6 +1555,43 @@ public static class SceneBuilder
         return img;
     }
 
+    /// <summary>Decorative HUD image: never captures touches meant for table drags.</summary>
+    static GameObject MakeDecorImage(GameObject parent, string name, Vector2 pos, Vector2 size, Color color)
+    {
+        var go = MakeImage(parent, name, pos, size, color);
+        go.GetComponent<Image>().raycastTarget = false;
+        return go;
+    }
+
+    /// <summary>
+    /// Thumb-sized kick button with a generated circular-arrow icon.
+    /// Clockwise = gold/forward; anti-clockwise = teal/backward. The
+    /// persistent listener is wired by MakeButton.
+    /// </summary>
+    static Button MakeKickButton(GameObject parent, string name, string label, bool antiClockwise,
+        Vector2 pos, Color teamColor, UnityEngine.Events.UnityAction onClick)
+    {
+        var bg = antiClockwise ? new Color(0.05f, 0.45f, 0.50f, 0.94f) : new Color(0.85f, 0.65f, 0.20f, 0.96f);
+        var btn = MakeButton(parent, name, label, 21, pos, new Vector2(128f, 128f), bg, onClick);
+        var labelRt = btn.transform.Find("Label").GetComponent<RectTransform>();
+        labelRt.anchoredPosition = new Vector2(0f, -40f);
+        labelRt.sizeDelta = new Vector2(128f, 34f);
+        var icon = new GameObject("Icon");
+        icon.transform.SetParent(btn.transform, false);
+        var iconImg = icon.AddComponent<Image>();
+        iconImg.sprite = SpriteAtPath(antiClockwise
+            ? "Assets/Textures/kick_anticlockwise.png"
+            : "Assets/Textures/kick_clockwise.png");
+        iconImg.color = Color.white;
+        iconImg.raycastTarget = false;
+        var iconRt = icon.GetComponent<RectTransform>();
+        iconRt.anchorMin = iconRt.anchorMax = new Vector2(0.5f, 0.5f);
+        iconRt.anchoredPosition = new Vector2(0f, 18f);
+        iconRt.sizeDelta = new Vector2(68f, 68f);
+        MakeDecorImage(btn.gameObject, "TeamStrip", new Vector2(0f, -59f), new Vector2(128f, 10f), teamColor);
+        return btn;
+    }
+
     static GameObject MakePanel(GameObject parent, string name, Color color)
     {
         var go = new GameObject(name);
@@ -1251,6 +1636,7 @@ public static class SceneBuilder
         t.color = color;
         t.alignment = anchor;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.raycastTarget = false; // labels never block table drags or buttons
         var rt = go.GetComponent<RectTransform>();
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = pos;

@@ -17,5 +17,8 @@ MonoBehaviour:
   travelRange: 2.1
   maxSlideSpeed: 6
   swingArcDegrees: 120
+  reverseSwingArcDegrees: 105
   swingSeconds: 0.18
+  reverseSwingSeconds: 0.16
   resetSeconds: 0.3
+  kickCooldownSeconds: 0.1

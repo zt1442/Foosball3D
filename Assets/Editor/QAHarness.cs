@@ -68,6 +68,8 @@ public static class QAHarness
     static int _p1Before;
     static int _p2Before;
     static float _maxSwingSeen;
+    static float _ctrlMinSwing;
+    static float _ctrlMaxSwing;
     static System.Random _rand = new System.Random(42);
 
     static QAHarness()
@@ -208,6 +210,7 @@ public static class QAHarness
             case 15: return 600f; // Hard AI full match
             case 16: return 300f; // first to 10 (forced-goal flow)
             case 17: return 300f; // best of 3 (forced-goal flow)
+            case 19: return 180f; // two-direction controls (keys, drag, buttons)
             default: return 30f;
         }
     }
@@ -234,7 +237,8 @@ public static class QAHarness
             case 15: return "full match vs Hard AI";
             case 16: return "first to 10 completes";
             case 17: return "best of 3 series completes";
-            case 18: return "screenshots (incl. 1920x1080) + finish";
+            case 19: return "two-direction controls: keys, touch drag, kick buttons, 2P";
+            case 20: return "screenshots (incl. 1920x1080) + finish";
             default: return "?";
         }
     }
@@ -301,7 +305,8 @@ public static class QAHarness
             case 15: StepAiMatch(2); break;
             case 16: StepForcedMatch(10, false); break;
             case 17: StepForcedMatch(5, true); break;
-            case 18: StepFinish(); break;
+            case 19: StepControls(); break;
+            case 20: StepFinish(); break;
             default: EndRun(); break;
         }
     }
@@ -1009,7 +1014,7 @@ public static class QAHarness
             else
                 Assert(Gm.Goals[0] == 10,
                     "first to 10 completes", "final score=" + Gm.Goals[0] + "-" + Gm.Goals[1]);
-            SetStep(bestOfThree ? 18 : 17);
+            SetStep(bestOfThree ? 19 : 17);
             return;
         }
         if (bestOfThree && !_seriesMidAsserted && Gm.GamesWon[0] == 1)
@@ -1056,8 +1061,211 @@ public static class QAHarness
                 Assert(false, label + " forced goal registers",
                     "no goal in 6 s; ball at " + Gm.Ball.transform.position
                     + " score=" + Gm.Goals[0] + "-" + Gm.Goals[1]);
-                SetStep(bestOfThree ? 18 : 17);
+                SetStep(bestOfThree ? 19 : 17);
             }
+        }
+    }
+
+
+    // ------------------------------------------------------------------
+    // Polish round 2 controls: PC key mapping, touch drag, both kick
+    // directions for both players, cooldown, swing caps.
+    // ------------------------------------------------------------------
+
+    static void CentreController(LocalPlayerController c, float screenX)
+    {
+        var size = new Vector2(1280f, 720f);
+        c.BeginPointerDrag(new Vector2(screenX, 360f), size);
+        // Dragging up by fraction*45% of screen height returns fraction to 0.
+        c.UpdatePointerDrag(new Vector2(screenX, 360f + c.SlideFraction * 0.45f * 720f), size);
+        c.EndPointerDrag();
+    }
+
+    static void StageBall(float x, float z)
+    {
+        var rb = Gm.Ball.GetComponent<Rigidbody>();
+        Gm.Ball.transform.position = new Vector3(x, 0.18f, z);
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+    }
+
+    static void SampleControlSwing(int rodIndex)
+    {
+        var rod = Gm.Rods[rodIndex];
+        if (rod == null || rod.swingPivot == null) return;
+        float a = rod.swingPivot.localEulerAngles.z;
+        if (a > 180f) a -= 360f;
+        _ctrlMinSwing = Mathf.Min(_ctrlMinSwing, a);
+        _ctrlMaxSwing = Mathf.Max(_ctrlMaxSwing, a);
+    }
+
+    static void StepControls()
+    {
+        int sub = SessionState.GetInt(SubKey, 0);
+        var p1 = Gm.localControllers[0];
+        var p2 = Gm.localControllers[1];
+        var ui = UIManager.Instance;
+        float now = (float)EditorApplication.timeSinceStartup;
+        float wait = SessionState.GetFloat(WaitUntilKey, 0f);
+
+        if (sub == 0)
+        {
+            Time.timeScale = 1f;
+            Gm.QuitToMenu();
+            Gm.StartMatch(GameMode.Local2P, 1, 5, false);
+            SessionState.SetInt(SubKey, 1);
+            return;
+        }
+        if (sub == 1)
+        {
+            if (Gm.Phase != GamePhase.Playing) return;
+            Assert(ui.p1KickControls != null && ui.p1KickControls.activeSelf,
+                "controls: P1 kick pair visible in gameplay", "");
+            Assert(ui.p2KickControls != null && ui.p2KickControls.activeSelf,
+                "controls: P2 kick pair visible in local 2P", "");
+
+            // Keyboard slide mapping (exact logic behind Up/Down and I/K).
+            float f0 = p1.SlideFraction;
+            p1.ApplyKeyboardState(true, false, false, false, 0.25f);   // Up
+            float fUp = p1.SlideFraction;
+            p1.ApplyKeyboardState(false, true, false, false, 0.5f);    // Down
+            float fDown = p1.SlideFraction;
+            Assert(fUp < f0 - 0.2f, "controls: P1 Up arrow slides rods screen-up",
+                "fraction " + f0.ToString("F2") + " -> " + fUp.ToString("F2"));
+            Assert(fDown > fUp + 0.4f, "controls: P1 Down arrow slides rods screen-down",
+                "fraction " + fUp.ToString("F2") + " -> " + fDown.ToString("F2"));
+            float g0 = p2.SlideFraction;
+            p2.ApplyKeyboardState(true, false, false, false, 0.25f);   // I
+            float gUp = p2.SlideFraction;
+            p2.ApplyKeyboardState(false, true, false, false, 0.5f);    // K
+            Assert(gUp < g0 - 0.2f && p2.SlideFraction > gUp + 0.4f,
+                "controls: P2 I/K slide screen-up/down",
+                "fraction " + g0.ToString("F2") + " -> " + gUp.ToString("F2")
+                + " -> " + p2.SlideFraction.ToString("F2"));
+
+            // Touch drag: vertical drag slides, never kicks.
+            StageBall(0f, 2.8f);
+            var size = new Vector2(1280f, 720f);
+            float dragStart = p1.SlideFraction;
+            p1.BeginPointerDrag(new Vector2(900f, 300f), size);
+            p1.UpdatePointerDrag(new Vector2(900f, 470f), size); // finger up
+            p1.EndPointerDrag();
+            Assert(p1.SlideFraction < dragStart - 0.3f,
+                "controls: P1 touch drag up slides rods up",
+                "fraction " + dragStart.ToString("F2") + " -> " + p1.SlideFraction.ToString("F2"));
+            float drag2Start = p2.SlideFraction;
+            p2.BeginPointerDrag(new Vector2(380f, 470f), size);
+            p2.UpdatePointerDrag(new Vector2(380f, 300f), size); // finger down
+            p2.EndPointerDrag();
+            Assert(p2.SlideFraction > drag2Start + 0.3f,
+                "controls: P2 touch drag down slides rods down",
+                "fraction " + drag2Start.ToString("F2") + " -> " + p2.SlideFraction.ToString("F2"));
+            bool anySwing = false;
+            foreach (var rod in Gm.Rods) if (rod != null && rod.IsSwinging) anySwing = true;
+            float ballSpeed = Gm.Ball.GetComponent<Rigidbody>().linearVelocity.magnitude;
+            Assert(!anySwing && ballSpeed < 0.5f,
+                "controls: dragging does not trigger a kick",
+                "swinging=" + anySwing + " ballSpeed=" + ballSpeed.ToString("F2"));
+
+            CentreController(p1, 900f);
+            CentreController(p2, 380f);
+            Gm.SubmitCommand(new RodCommand(0, 0f, false, -1, Time.time));
+            Gm.SubmitCommand(new RodCommand(1, 0f, false, -1, Time.time));
+            Time.timeScale = 0.35f; // slow time so swing peaks are sampled
+            SessionState.SetFloat(WaitUntilKey, now + 2.0f);
+            SessionState.SetInt(SubKey, 2);
+            return;
+        }
+        if (sub == 2 && now > wait)
+        {
+            // P1 clockwise (Right arrow logic): ball in front of attack rod 5.
+            _ctrlMinSwing = 0f; _ctrlMaxSwing = 0f;
+            StageBall(2.50f, 0f);
+            p1.ApplyKeyboardState(false, false, true, false, 0f);
+            // Immediate opposite press must be ignored (swing/cooldown).
+            ui.OnKickAntiClockwiseButton();
+            SessionState.SetFloat(WaitUntilKey, now + 0.30f);
+            SessionState.SetInt(SubKey, 3);
+            return;
+        }
+        if (sub == 3)
+        {
+            SampleControlSwing(5);
+            if (now <= wait) return;
+            float vx = Gm.Ball.GetComponent<Rigidbody>().linearVelocity.x;
+            Assert(vx > 2f, "controls: P1 clockwise kick drives ball forward (+X)",
+                "vx=" + vx.ToString("F2"));
+            Assert(Gm.Rods[5].CurrentKickDirection == (int)KickDirection.Clockwise,
+                "controls: opposite press during swing/cooldown ignored", "");
+            SessionState.SetFloat(WaitUntilKey, now + 2.2f);
+            SessionState.SetInt(SubKey, 4);
+            return;
+        }
+        if (sub == 4)
+        {
+            SampleControlSwing(5);
+            if (now <= wait) return;
+            Assert(_ctrlMaxSwing > 60f && _ctrlMaxSwing <= 121f,
+                "controls: clockwise swing capped (no spin)",
+                "peak=" + _ctrlMaxSwing.ToString("F1") + " deg");
+            // P1 anti-clockwise (teal button): ball behind attack rod 5.
+            _ctrlMinSwing = 0f; _ctrlMaxSwing = 0f;
+            StageBall(2.00f, 0f);
+            ui.OnKickAntiClockwiseButton();
+            SessionState.SetFloat(WaitUntilKey, now + 0.30f);
+            SessionState.SetInt(SubKey, 5);
+            return;
+        }
+        if (sub == 5)
+        {
+            SampleControlSwing(5);
+            if (now <= wait) return;
+            float vx = Gm.Ball.GetComponent<Rigidbody>().linearVelocity.x;
+            Assert(vx < -1.5f, "controls: P1 anti-clockwise kick drives ball backward (-X)",
+                "vx=" + vx.ToString("F2"));
+            SessionState.SetFloat(WaitUntilKey, now + 2.2f);
+            SessionState.SetInt(SubKey, 6);
+            return;
+        }
+        if (sub == 6)
+        {
+            SampleControlSwing(5);
+            if (now <= wait) return;
+            Assert(_ctrlMinSwing < -60f && _ctrlMinSwing >= -121f,
+                "controls: anti-clockwise swing capped (no spin)",
+                "peak=" + _ctrlMinSwing.ToString("F1") + " deg");
+            // P2 clockwise (mirrored gold button): ball in front of P2 attack rod 2.
+            StageBall(-2.50f, 0f);
+            ui.OnP2KickClockwiseButton();
+            SessionState.SetFloat(WaitUntilKey, now + 0.30f);
+            SessionState.SetInt(SubKey, 7);
+            return;
+        }
+        if (sub == 7 && now > wait)
+        {
+            float vx = Gm.Ball.GetComponent<Rigidbody>().linearVelocity.x;
+            Assert(vx < -2f, "controls: P2 clockwise kick drives ball forward (-X)",
+                "vx=" + vx.ToString("F2"));
+            SessionState.SetFloat(WaitUntilKey, now + 2.2f);
+            SessionState.SetInt(SubKey, 8);
+            return;
+        }
+        if (sub == 8 && now > wait)
+        {
+            // P2 anti-clockwise (J key logic): ball behind P2 attack rod 2.
+            StageBall(-2.00f, 0f);
+            p2.ApplyKeyboardState(false, false, false, true, 0f);
+            SessionState.SetFloat(WaitUntilKey, now + 0.30f);
+            SessionState.SetInt(SubKey, 9);
+            return;
+        }
+        if (sub == 9 && now > wait)
+        {
+            float vx = Gm.Ball.GetComponent<Rigidbody>().linearVelocity.x;
+            Assert(vx > 1.5f, "controls: P2 anti-clockwise kick drives ball backward (+X)",
+                "vx=" + vx.ToString("F2"));
+            Time.timeScale = 1f;
+            SetStep(20);
         }
     }
 

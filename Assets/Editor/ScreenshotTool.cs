@@ -23,7 +23,43 @@ public static class ScreenshotTool
 {
     const string ScenePath = "Assets/Scenes/Game.unity";
 
-    public static void CaptureProgress()
+    public static void CaptureProgress() => Capture("progress_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png", null);
+
+    /// <summary>Polish round 2: gameplay HUD state (menu hidden, P1 kick pair shown).</summary>
+    public static void CapturePolishGameplay() => Capture("polish2_gameplay_editor.png", () =>
+    {
+        SetActive("MenuPanel", false);
+        SetActive("ModeSelectPanel", false);
+        SetActive("HowToPanel", false);
+        SetActive("MatchEndPanel", false);
+        SetActive("GoalBannerPanel", false);
+        SetActive("HUDPanel", true);
+        SetActive("P1KickControls", true);
+        SetActive("P2KickControls", false);
+        SetActive("SettingsPanel", false);
+        SetActive("PausePanel", false);
+    });
+
+    /// <summary>Polish round 2: board close-up with the canvas hidden.</summary>
+    public static void CapturePolishBoard() => Capture("polish2_board_closeup.png", () =>
+    {
+        var canvas = UnityEngine.Object.FindFirstObjectByType<Canvas>();
+        if (canvas != null) canvas.gameObject.SetActive(false);
+        var cam = Camera.main ?? UnityEngine.Object.FindFirstObjectByType<Camera>();
+        if (cam != null)
+        {
+            cam.transform.position = new Vector3(4.6f, 5.4f, 6.4f);
+            cam.transform.LookAt(new Vector3(1.4f, 0f, 0f));
+        }
+    });
+
+    static void SetActive(string name, bool active)
+    {
+        foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (t.name == name) { t.gameObject.SetActive(active); return; }
+    }
+
+    static void Capture(string fileName, Action setup)
     {
         try
         {
@@ -46,6 +82,7 @@ public static class ScreenshotTool
                 Debug.LogWarning("ScreenshotTool: no camera in scene — skipping.");
                 return;
             }
+            setup?.Invoke();
             var canvas = UnityEngine.Object.FindFirstObjectByType<Canvas>();
             if (canvas != null && canvas.renderMode == RenderMode.ScreenSpaceOverlay)
             {
@@ -56,7 +93,6 @@ public static class ScreenshotTool
 
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Screenshots"));
             Directory.CreateDirectory(outDir);
-            string fileName = "progress_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png";
             string path = Path.Combine(outDir, fileName);
 
             int w = 1280, h = 720;

@@ -21,6 +21,7 @@ namespace Foosball
         public float kickBaseSpeed = 6.5f;   // straight centre-foot contact
         public float kickLateralFactor = 3.5f; // extra sideways speed from contact offset on the foot
         public float kickUpBias = 0.08f;     // small upward component so the ball lifts off the foot cleanly
+        public float reverseKickSpeedFactor = 0.72f; // backward pass/trap strike is deliberately softer than a shot
         public float impactSoundThreshold = 2.5f; // relative velocity that counts as a hard impact
     }
 }

@@ -35,6 +35,11 @@ namespace Foosball
         [Header("HUD texts")]
         public Text scoreP1Text;
         public Text scoreP2Text;
+        public Text scoreP1Label;
+        public Text scoreP2Label;
+        public Text controlsHintText;
+        public GameObject p1KickControls;
+        public GameObject p2KickControls;
         public Text targetText;
         public Text seriesText;
         public Text countdownText;
@@ -118,7 +123,7 @@ namespace Foosball
             GameSettings.ApplyQuality();
             RefreshSettingsUI();
             UpdateModeSelectTexts();
-            if (versionText != null) versionText.text = "Foosball 3D v0.2.0 — polish + settings";
+            if (versionText != null) versionText.text = "Foosball 3D v0.3.0 — two-way kicks + board detail";
             UpdateWinsText();
             UpdateMuteText(GameSettings.Muted);
             ShowPanel(GamePhase.Menu);
@@ -231,6 +236,7 @@ namespace Foosball
                 SetActive(settingsPanel, false);
             if (phase != GamePhase.GoalCelebration) SetActive(goalBannerPanel, false);
             if (phase == GamePhase.Menu && countdownText != null) countdownText.gameObject.SetActive(false);
+            UpdateKickControls(phase);
             if (phase == GamePhase.Countdown || phase == GamePhase.Serve || phase == GamePhase.Playing)
             {
                 var gm = GameManager.Instance;
@@ -240,6 +246,29 @@ namespace Foosball
                 UpdateSeriesText();
                 if (shotClockGroup != null && gm != null) shotClockGroup.SetActive(gm.ShotClockEnabled);
             }
+        }
+
+        /// <summary>
+        /// P1's clockwise/anti-clockwise pair is always in the HUD; P2's
+        /// mirrored pair appears only in local 2-player. Score labels and
+        /// the drag hint follow the mode so the HUD never lies about who
+        /// is who.
+        /// </summary>
+        void UpdateKickControls(GamePhase phase)
+        {
+            var gm = GameManager.Instance;
+            bool local2P = gm != null && gm.Mode == GameMode.Local2P;
+            bool gameplay = phase == GamePhase.Countdown || phase == GamePhase.Serve
+                || phase == GamePhase.Playing || phase == GamePhase.GoalCelebration
+                || phase == GamePhase.Paused;
+            SetActive(p1KickControls, gameplay);
+            SetActive(p2KickControls, gameplay && local2P);
+            if (scoreP1Label != null) scoreP1Label.text = "RED  •  YOU";
+            if (scoreP2Label != null) scoreP2Label.text = local2P ? "BLUE  •  P2" : "BLUE  •  CPU";
+            if (controlsHintText != null)
+                controlsHintText.text = local2P
+                    ? "P2 drag left  •  P1 drag right  •  buttons kick"
+                    : "Drag up/down: rods  •  gold = forward  •  teal = backward";
         }
 
         void UpdateSeriesText()
@@ -378,13 +407,23 @@ namespace Foosball
             RefreshSettingsUI();
         }
 
-        public void OnKickButton()
+        void KickFor(int player, int kickDirection)
         {
             var gm = GameManager.Instance;
-            if (gm == null) return;
-            var local = gm.localControllers != null && gm.localControllers.Length > 0 ? gm.localControllers[0] : null;
-            if (local != null && local.enabled) local.RequestKick();
+            if (gm == null || gm.localControllers == null
+                || player < 0 || player >= gm.localControllers.Length) return;
+            var local = gm.localControllers[player];
+            if (local != null && local.enabled) local.RequestKick(kickDirection);
         }
+
+        // Persistent-listener targets for the four on-screen kick buttons.
+        public void OnKickClockwiseButton() => KickFor(0, (int)KickDirection.Clockwise);
+        public void OnKickAntiClockwiseButton() => KickFor(0, (int)KickDirection.AntiClockwise);
+        public void OnP2KickClockwiseButton() => KickFor(1, (int)KickDirection.Clockwise);
+        public void OnP2KickAntiClockwiseButton() => KickFor(1, (int)KickDirection.AntiClockwise);
+
+        /// <summary>Legacy single-button handler: clockwise/forward kick.</summary>
+        public void OnKickButton() => OnKickClockwiseButton();
 
         public void UpdateMuteText(bool muted)
         {
