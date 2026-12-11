@@ -119,3 +119,22 @@ Verification (license reactivated ~13:10 PKT after wipe #10):
 - WebGL build (pre-UI-fix): Succeeded 14 MB / 867.8 s, output 15,119,132 bytes, Brotli verified by decompression (data → 15,990,974 `UnityWebData1.0`; wasm → 56,586,528 `\0asm`; framework valid JS). ZIP refreshed then: 14,799,559 bytes.
 - **BLOCKED at final rebuild**: machine wipe #11 (~14:19 PKT, machine cb1b780e5be1443c9f9f9b9f6dcd3fdd) killed the license during Brotli compression of the post-UI-fix build. The build output dir is PARTIAL (wasm truncated) and the ZIP still contains the pre-UI-fix build. After Harry reactivates the license: rebuild WebGL → Brotli verify → refresh ZIP → re-run browser playtest (verify settings screen) → amend this section. Do NOT upload the current ZIP as the final polish build.
 - Still UNVERIFIED: human AI balance (Easy/Normal/Hard), real-device frame profiling, match end in browser, 1440×900.
+
+## Final polish build + Android APK (2026-12-11 evening, `polish-ui-settings-ai`)
+
+Owner instruction: "Share the android apk" (21:05 PKT), Foosball 3D chosen; license reactivated after wipes #12–#14, then again after wipe #15 (~22:26 PKT, machine b18eb4c9d30a490da6818594b194f5df) during the APK work.
+
+Android module: installed via Unity CLI `install-modules` for 6000.0.85f2 — Android Build Support, NDK r27c, SDK platforms 34–37, build-tools 36.0.0, OpenJDK 17.0.18+8. `PlaybackEngines/AndroidPlayer` verified present; module survived wipe #15 (home dir).
+
+APK: `~/workspace/unity-games/Foosball3D-Build/Android/Foosball3D.apk`, **39,241,416 bytes**, md5 `862d267bbdcc92f3b4afeb21ee99a627`.
+- aapt: package `com.gigglegalaxy.foosball3d`, versionCode 1, versionName 0.1.0, minSdk 23, targetSdk 36, compileSdk 36, label "Foosball 3D", launchable `UnityPlayerGameActivity`, native-code arm64-v8a (IL2CPP).
+- apksigner: Verifies, v1 + v2 true, 1 signer, DN `C=US, O=Android, CN=Android Debug` (default debug keystore, sideloadable; not a release/AAB build).
+- Method note (honest): Unity's own Gradle invocation failed in this VM (Gradle daemon bind under IPv6-only hostname; egress-proxy Basic auth vs Gradle NTLM; TLS interception CA not in Java truststore). The APK was assembled by running Gradle 9.3.1 `--no-daemon assembleRelease` manually on Unity's exported project (`Library/Bee/Android/Prj/IL2CPP/Gradle`, release build type debug-signed) with a local forwarding proxy + truststore built from the egress CA bundle. All game/native content is Unity-generated from this branch; only the Gradle packaging step ran outside the Editor. `BuildScript.BuildAndroid` was added for future Editor builds.
+- On-device install/play: UNVERIFIED (no Android device here).
+
+WebGL final rebuild (post-UI-fix, from 96475fa + BuildScript addition):
+- First rebuild Succeeded (906.2 s) but playtest showed 397 console errors (SSAO render-feature resources missing): the Android target switch had stripped two resource references from `UniversalRenderPipelineGlobalSettings.asset`. Restored that file from git and rebuilt: **Succeeded (197.5 s)**, output **15,106,543 bytes**.
+- Brotli verified by decompression: data 5,127,614 → 15,991,013 (`UnityWebData1.0`); wasm 9,761,160 → 56,586,768 (`\0asm`); framework 79,444 → 479,749 (valid JS); loader 117,366 uncompressed.
+- ZIP refreshed: `~/workspace/unity-games/Foosball3D-WebGL.zip`, **14,789,396 bytes**, 22 files (replaces the pre-UI-fix ZIP). Upload still pending Harry's approval — NOT uploaded.
+- Browser playtest re-run (Firefox 162/Xvfb, software WebGL): **LOADED_AND_PLAYABLE**, menu → SETTINGS → difficulty Normal + Master volume drag (100% → 26% visible) → BACK → PLAY VS AI → countdown → gameplay, slide + 4 kicks, **0 failed resources, 0 console errors**, canvas 1280×720. FPS menu 1.6 / game 1.7 / late 1.6 — software-rendered, NOT a device number. No goal in the window (0-0, shot clock counting 14s → 5s). Screenshots inspected: settings panel opaque (no menu ghosting), slider handles correct size, HUD/shot-clock label clear of the bar. Note: the playtest's Graphics-High click did not visibly change the selection (Medium still highlighted in the changed-settings screenshot); difficulty + volume changes verified visually.
+- Still UNVERIFIED: human AI balance (Easy/Normal/Hard), real-device frame profiling (WebGL + Android), match end in browser, 1440×900, Android on-device install/play.
